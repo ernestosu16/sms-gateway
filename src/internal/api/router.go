@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/cors"
 	smsgateway "github.com/mattboston/sms-gateway"
 	"github.com/mattboston/sms-gateway/internal/apperr"
+	"github.com/mattboston/sms-gateway/internal/backup"
 	"github.com/mattboston/sms-gateway/internal/config"
 	"github.com/mattboston/sms-gateway/internal/database"
 	"github.com/mattboston/sms-gateway/internal/models"
@@ -24,7 +25,8 @@ import (
 )
 
 // NewRouter creates and configures the chi router with all middleware and routes.
-func NewRouter(repo *database.Repository, m modem.Modem, ob *outbox.Outbox, cfg *config.Config) chi.Router {
+// Backups uploaded to be restored are sent to restores once checked.
+func NewRouter(repo *database.Repository, m modem.Modem, ob *outbox.Outbox, cfg *config.Config, restores chan<- *backup.Staged) chi.Router {
 	r := chi.NewRouter()
 
 	// Standard middleware.
@@ -57,6 +59,7 @@ func NewRouter(repo *database.Repository, m modem.Modem, ob *outbox.Outbox, cfg 
 	webhookHandler := NewWebhookHandler(repo)
 	contactHandler := NewContactHandler(repo)
 	sendPolicyHandler := NewSendPolicyHandler(repo)
+	backupHandler := NewBackupHandler(repo, cfg, restores)
 	healthHandler := NewHealthHandler(repo, m)
 
 	// Auth middleware shortcuts.
@@ -130,6 +133,8 @@ func NewRouter(repo *database.Repository, m modem.Modem, ob *outbox.Outbox, cfg 
 		r.Get("/api/v1/users", userHandler.HandleListUsers)
 		r.Post("/api/v1/users", userHandler.HandleCreateUser)
 		r.Delete("/api/v1/users/{id}", userHandler.HandleDeleteUser)
+		r.Post("/api/v1/backup", backupHandler.HandleCreateBackup)
+		r.Post(restorePath, backupHandler.HandleRestoreBackup)
 		r.Get("/api/v1/webhooks", webhookHandler.HandleListWebhooks)
 		r.Post("/api/v1/webhooks", webhookHandler.HandleCreateWebhook)
 		r.Put("/api/v1/webhooks/{id}", webhookHandler.HandleUpdateWebhook)

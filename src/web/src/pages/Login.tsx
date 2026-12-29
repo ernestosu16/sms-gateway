@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
+import { cancelRestoreNotice, hasRestoreNotice } from '@/lib/restore';
 import AuthShell from '@/components/AuthShell';
 import { Alert, Button, Field, Input } from '@/components/ui';
 
@@ -11,6 +12,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [restored] = useState(hasRestoreNotice);
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -25,6 +27,7 @@ export default function Login() {
     setLoading(true);
     try {
       await login(username, password);
+      cancelRestoreNotice();
       navigate('/');
     } catch (err) {
       setError(
@@ -38,6 +41,7 @@ export default function Login() {
   return (
     <AuthShell title={t('login.title')} description={t('login.description')}>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {restored && !error && <Alert tone="success">{t('login.restored')}</Alert>}
         {error && <Alert>{error}</Alert>}
         <Field label={t('common.username')} htmlFor="username">
           <Input

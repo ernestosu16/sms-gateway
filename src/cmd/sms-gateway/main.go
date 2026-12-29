@@ -35,6 +35,7 @@ import (
 	smsgateway "github.com/mattboston/sms-gateway"
 	"github.com/mattboston/sms-gateway/internal/api"
 	"github.com/mattboston/sms-gateway/internal/auth"
+	"github.com/mattboston/sms-gateway/internal/backup"
 	"github.com/mattboston/sms-gateway/internal/buildinfo"
 	"github.com/mattboston/sms-gateway/internal/config"
 	"github.com/mattboston/sms-gateway/internal/database"
@@ -99,111 +100,183 @@ func serveCmd() *cobra.Command {
 		Use:   "serve",
 		Short: "Start the HTTP server",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return fmt.Errorf("loading config: %w", err)
-			}
-			if err := cfg.RequireJWTSecret(); err != nil {
-				return fmt.Errorf("loading config: %w", err)
-			}
+			// Subscribed once for every run, so a signal that arrives while a
+			// restore restarts the server stops the next run instead of being lost.
+			stop := make(chan os.Signal, 1)
+			signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+			defer signal.Stop(stop)
 
-			// Open database.
-			db, err := database.New(cfg.DBDriver, cfg.DBDSN)
-			if err != nil {
-				return fmt.Errorf("opening database: %w", err)
-			}
-			defer db.Close()
-
-			// Auto-run migrations.
-			log.Println("Running database migrations...")
-			if err := database.RunMigrations(db, cfg.DBDriver, smsgateway.MigrationsFS); err != nil {
-				return fmt.Errorf("running migrations: %w", err)
-			}
-
-			repo := database.NewRepository(db)
-
-			hashed, err := repo.HashLegacyAPIKeys()
-			if err != nil {
-				return fmt.Errorf("hashing stored API keys: %w", err)
-			}
-			if hashed > 0 {
-				log.Printf("Replaced %d plaintext API keys with their hashes", hashed)
-			}
-
-			password, err := prepareAdmin(repo)
-			if err != nil {
-				return fmt.Errorf("preparing admin user: %w", err)
-			}
-			if password != "" {
-				log.Printf("Admin login: username admin, password %s", password)
-				log.Println("This password is shown only once; you will have to change it on first login.")
-			}
-
-			// Initialize modem.
-			var m modem.Modem
-			if cfg.DevMode {
-				log.Println("Development mode enabled, using mock modem")
-				m = modem.NewMockModem()
-			} else {
-				if cfg.DevicePath == "" {
-					return fmt.Errorf("device-path is required when not in dev mode")
+			for {
+				restart, err := serve(stop)
+				if err != nil || !restart {
+					return err
 				}
-				// Starts even when the modem is unplugged; it connects once the device appears.
-				m = modem.NewReconnectingSerialModem(cfg.DevicePath, cfg.BaudRate)
+				log.Println("Restarting...")
 			}
-			defer m.Close()
-
-			// Start SMS receiver.
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-
-			webhooks := webhook.NewDispatcher(ctx, repo)
-
-			m.StartReceiver(ctx, receiveSMS(repo, webhooks))
-
-			// Outbound SMS that find the modem unavailable wait here, in the
-			// database, and go out once it answers again.
-			ob := outbox.New(repo, m, webhooks, cfg.QueueMaxAge)
-			go ob.Run(ctx)
-
-			// Build router.
-			router := api.NewRouter(repo, m, ob, cfg)
-
-			// Start HTTP server.
-			addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
-			srv := &http.Server{
-				Addr:         addr,
-				Handler:      router,
-				ReadTimeout:  15 * time.Second,
-				WriteTimeout: 15 * time.Second,
-				IdleTimeout:  60 * time.Second,
-			}
-
-			// Graceful shutdown.
-			done := make(chan os.Signal, 1)
-			signal.Notify(done, os.Interrupt, syscall.SIGTERM)
-
-			go func() {
-				log.Printf("SMS Gateway listening on %s", addr)
-				if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-					log.Fatalf("HTTP server error: %v", err)
-				}
-			}()
-
-			<-done
-			log.Println("Shutting down...")
-
-			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer shutdownCancel()
-
-			if err := srv.Shutdown(shutdownCtx); err != nil {
-				return fmt.Errorf("server shutdown: %w", err)
-			}
-
-			log.Println("Server stopped")
-			return nil
 		},
 	}
+}
+
+const (
+	shutdownTimeout = 10 * time.Second
+	// outboxStopTimeout bounds the wait for an SMS being handed to the modem.
+	outboxStopTimeout = 2 * time.Minute
+)
+
+// serve runs the gateway until a signal arrives on stop or a backup is
+// restored. It reports whether it should be run again, which is how a restore
+// takes effect: everything is reopened on the new database without depending
+// on systemd or Docker to restart the process.
+func serve(stop <-chan os.Signal) (restart bool, err error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return false, fmt.Errorf("loading config: %w", err)
+	}
+	if err := cfg.RequireJWTSecret(); err != nil {
+		return false, fmt.Errorf("loading config: %w", err)
+	}
+
+	// Open database.
+	db, err := database.New(cfg.DBDriver, cfg.DBDSN)
+	if err != nil {
+		return false, fmt.Errorf("opening database: %w", err)
+	}
+	defer db.Close()
+
+	// Auto-run migrations.
+	log.Println("Running database migrations...")
+	if err := database.RunMigrations(db, cfg.DBDriver, smsgateway.MigrationsFS); err != nil {
+		return false, fmt.Errorf("running migrations: %w", err)
+	}
+
+	repo := database.NewRepository(db)
+
+	hashed, err := repo.HashLegacyAPIKeys()
+	if err != nil {
+		return false, fmt.Errorf("hashing stored API keys: %w", err)
+	}
+	if hashed > 0 {
+		log.Printf("Replaced %d plaintext API keys with their hashes", hashed)
+	}
+
+	password, err := prepareAdmin(repo)
+	if err != nil {
+		return false, fmt.Errorf("preparing admin user: %w", err)
+	}
+	if password != "" {
+		log.Printf("Admin login: username admin, password %s", password)
+		log.Println("This password is shown only once; you will have to change it on first login.")
+	}
+
+	// Initialize modem.
+	var m modem.Modem
+	if cfg.DevMode {
+		log.Println("Development mode enabled, using mock modem")
+		m = modem.NewMockModem()
+	} else {
+		if cfg.DevicePath == "" {
+			return false, fmt.Errorf("device-path is required when not in dev mode")
+		}
+		// Starts even when the modem is unplugged; it connects once the device appears.
+		m = modem.NewReconnectingSerialModem(cfg.DevicePath, cfg.BaudRate)
+	}
+	defer m.Close()
+
+	// Start SMS receiver.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	webhooks := webhook.NewDispatcher(ctx, repo)
+
+	m.StartReceiver(ctx, receiveSMS(repo, webhooks))
+
+	// Outbound SMS that find the modem unavailable wait here, in the
+	// database, and go out once it answers again.
+	ob := outbox.New(repo, m, webhooks, cfg.QueueMaxAge)
+	outboxDone := make(chan struct{})
+	go func() {
+		defer close(outboxDone)
+		ob.Run(ctx)
+	}()
+
+	// Build router.
+	restores := make(chan *backup.Staged, 1)
+	router := api.NewRouter(repo, m, ob, cfg, restores)
+
+	// Start HTTP server.
+	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+	srv := &http.Server{
+		Addr:         addr,
+		Handler:      router,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	go func() {
+		log.Printf("SMS Gateway listening on %s", addr)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("HTTP server error: %v", err)
+		}
+	}()
+
+	var staged *backup.Staged
+	select {
+	case <-stop:
+		log.Println("Shutting down...")
+	case staged = <-restores:
+		defer staged.Discard()
+		log.Println("Restoring a backup; the server will restart...")
+	}
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer shutdownCancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		if staged == nil {
+			return false, fmt.Errorf("server shutdown: %w", err)
+		}
+		log.Printf("Closing requests still open: %v", err)
+		srv.Close()
+	}
+	if staged == nil {
+		log.Println("Server stopped")
+		return false, nil
+	}
+
+	// Stop using the database before replacing it. The queue may be in the
+	// middle of a send, whose outcome CarryOver needs to see.
+	cancel()
+	select {
+	case <-outboxDone:
+	case <-time.After(outboxStopTimeout):
+		log.Println("Restore abandoned: an SMS is still being sent. Restarting with the current database.")
+		return true, nil
+	}
+	if err := applyRestore(db, staged, database.SQLitePath(cfg.DBDSN)); err != nil {
+		log.Printf("Restore failed, restarting with the current database: %v", err)
+	}
+	return true, nil
+}
+
+// applyRestore replaces the live SQLite database, which it closes, with the
+// staged one. On failure the live database is left in place.
+func applyRestore(db *sql.DB, staged *backup.Staged, dbPath string) error {
+	if err := database.CarryOver(db, staged.DBFile); err != nil {
+		return err
+	}
+	if err := db.Close(); err != nil {
+		return fmt.Errorf("closing database: %w", err)
+	}
+	res, err := staged.Apply(backup.RestoreOptions{DBPath: dbPath, SkipConfig: true, Force: true})
+	if err != nil {
+		return err
+	}
+	log.Printf("Restored backup from %s (version %s)", res.Manifest.CreatedAt.Local().Format(time.RFC3339), res.Manifest.AppVersion)
+	for _, kept := range res.Kept {
+		log.Printf("Kept previous file as %s", kept)
+	}
+	return nil
 }
 
 // receiveSMS returns the modem receiver callback: it stores each inbound SMS and

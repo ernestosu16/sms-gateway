@@ -50,24 +50,37 @@ type Result struct {
 // Restore reads an archive written by Create and puts its files in place.
 // Nothing is replaced until the whole archive has been read and checked.
 func Restore(r io.Reader, opts RestoreOptions) (*Result, error) {
-	now := opts.Now
-	if now.IsZero() {
-		now = time.Now()
+	staged, err := Stage(r, opts.DBPath)
+	if err != nil {
+		return nil, err
 	}
+	defer staged.Discard()
+	return staged.Apply(opts)
+}
 
-	var (
-		manifestData []byte
-		configData   []byte
-		hasConfig    bool
-		stagedDB     string
-	)
-	// Remove the staged database unless it was moved into place.
+// Staged is an archive that has been read and checked but not put in place.
+type Staged struct {
+	Manifest *Manifest
+	// DBFile is the checked database, in a temp file next to its destination.
+	// Empty when the archive has none or it was not asked for.
+	DBFile string
+
+	config    []byte
+	hasConfig bool
+}
+
+// Stage reads and checks an archive. The database is unpacked next to dbPath,
+// or skipped when dbPath is empty. Call Apply to put the files in place, and
+// Discard when done.
+func Stage(r io.Reader, dbPath string) (_ *Staged, err error) {
+	s := &Staged{}
 	defer func() {
-		if stagedDB != "" {
-			os.Remove(stagedDB)
+		if err != nil {
+			s.Discard()
 		}
 	}()
 
+	var manifestData []byte
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, fmt.Errorf("reading archive: %w", err)
@@ -90,15 +103,18 @@ func Restore(r io.Reader, opts RestoreOptions) (*Result, error) {
 				return nil, err
 			}
 		case configName:
-			if configData, err = readSmall(tr, hdr.Name); err != nil {
+			if s.config, err = readSmall(tr, hdr.Name); err != nil {
 				return nil, err
 			}
-			hasConfig = true
+			s.hasConfig = true
 		case databaseName:
-			if opts.DBPath == "" {
+			if dbPath == "" {
 				continue
 			}
-			if stagedDB, err = stageDatabase(tr, opts.DBPath); err != nil {
+			if s.DBFile != "" {
+				return nil, fmt.Errorf("repeated entry in archive: %q", hdr.Name)
+			}
+			if s.DBFile, err = stageDatabase(tr, dbPath); err != nil {
 				return nil, err
 			}
 		default:
@@ -116,21 +132,43 @@ func Restore(r io.Reader, opts RestoreOptions) (*Result, error) {
 	if m.FormatVersion != FormatVersion {
 		return nil, fmt.Errorf("unsupported backup format %d (this version reads format %d)", m.FormatVersion, FormatVersion)
 	}
-	if m.Database && opts.DBPath != "" && stagedDB == "" {
+	if m.Database && dbPath != "" && s.DBFile == "" {
 		return nil, errors.New("backup is incomplete: database missing")
 	}
+	s.Manifest = m
 
-	if stagedDB != "" {
-		if err := checkIntegrity(stagedDB); err != nil {
+	if s.DBFile != "" {
+		if err := checkIntegrity(s.DBFile); err != nil {
 			return nil, err
 		}
 	}
+	return s, nil
+}
 
-	writeConfig := hasConfig && !opts.SkipConfig && opts.ConfigFile != ""
-	res := &Result{Manifest: m}
+// Discard removes the staged database unless Apply moved it into place.
+func (s *Staged) Discard() {
+	if s.DBFile == "" {
+		return
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		os.Remove(s.DBFile + suffix)
+	}
+	s.DBFile = ""
+}
+
+// Apply puts the staged files in place. If it fails, the files it had already
+// moved aside are put back.
+func (s *Staged) Apply(opts RestoreOptions) (_ *Result, err error) {
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	writeConfig := s.hasConfig && !opts.SkipConfig && opts.ConfigFile != ""
+	res := &Result{Manifest: s.Manifest}
 	if writeConfig {
 		current, err := os.ReadFile(opts.ConfigFile)
-		if err == nil && bytes.Equal(current, configData) {
+		if err == nil && bytes.Equal(current, s.config) {
 			writeConfig = false
 			res.ConfigUnchanged = true
 		}
@@ -139,7 +177,7 @@ func Restore(r io.Reader, opts RestoreOptions) (*Result, error) {
 	// Check every target before touching any of them.
 	if !opts.Force {
 		var existing []string
-		if stagedDB != "" && exists(opts.DBPath) {
+		if s.DBFile != "" && exists(opts.DBPath) {
 			existing = append(existing, opts.DBPath)
 		}
 		if writeConfig && exists(opts.ConfigFile) {
@@ -152,41 +190,60 @@ func Restore(r io.Reader, opts RestoreOptions) (*Result, error) {
 
 	suffix := ".pre-restore-" + now.Format("20060102-150405")
 
-	if stagedDB != "" {
+	// A missing database would be replaced by an empty one on the next start,
+	// so a failure half way must leave the previous files where they were.
+	type move struct{ from, to string }
+	var moved []move
+	defer func() {
+		if err == nil {
+			return
+		}
+		for i := len(moved) - 1; i >= 0; i-- {
+			if backErr := os.Rename(moved[i].to, moved[i].from); backErr != nil {
+				err = errors.Join(err, fmt.Errorf("putting back %s: %w", moved[i].from, backErr))
+			}
+		}
+	}()
+	aside := func(path string) error {
+		kept, err := moveAside(path, suffix)
+		if err != nil {
+			return err
+		}
+		if kept != "" {
+			moved = append(moved, move{path, kept})
+			res.Kept = append(res.Kept, kept)
+		}
+		return nil
+	}
+
+	if s.DBFile != "" {
 		// The -wal and -shm files belong to the old database; leaving them would
 		// replay old pages over the restored one.
 		for _, p := range []string{opts.DBPath, opts.DBPath + "-wal", opts.DBPath + "-shm"} {
-			kept, err := moveAside(p, suffix)
-			if err != nil {
+			if err := aside(p); err != nil {
 				return nil, err
 			}
-			if kept != "" {
-				res.Kept = append(res.Kept, kept)
-			}
 		}
-		if err := os.Rename(stagedDB, opts.DBPath); err != nil {
+		if err := os.Rename(s.DBFile, opts.DBPath); err != nil {
 			return nil, fmt.Errorf("placing database: %w", err)
 		}
-		stagedDB = ""
+		moved = append(moved, move{s.DBFile, opts.DBPath})
 		matchParentOwner(opts.DBPath)
 		res.DatabaseRestored = true
 	}
 
 	if writeConfig {
-		kept, err := moveAside(opts.ConfigFile, suffix)
-		if err != nil {
+		if err := aside(opts.ConfigFile); err != nil {
 			return nil, err
 		}
-		if kept != "" {
-			res.Kept = append(res.Kept, kept)
-		}
-		if err := writeFileAtomic(opts.ConfigFile, configData); err != nil {
+		if err := writeFileAtomic(opts.ConfigFile, s.config); err != nil {
 			return nil, fmt.Errorf("writing config file: %w", err)
 		}
 		matchParentOwner(opts.ConfigFile)
 		res.ConfigRestored = true
 	}
 
+	s.DBFile = ""
 	return res, nil
 }
 

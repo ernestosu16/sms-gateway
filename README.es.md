@@ -96,6 +96,7 @@ lanzar un procedimiento.
 - Gestión de claves API para acceso programático (desactivar o eliminar claves)
 - Webhooks firmados con notificaciones en tiempo real de mensajes recibidos, enviados y fallidos
 - Gestión de usuarios con rol de administrador; los administradores pueden eliminar usuarios no administradores (las cuentas de administrador están protegidas)
+- Página **Respaldo** para descargar una copia de los datos y restaurarla sin salir del navegador (SQLite)
 - Página **Módem** con tres pestañas: **Prueba de módem**, **Configuración del módem** (perfiles de proveedor cuyos comandos AT preparan una SIM) y **Países de envío** (a qué países se pueden enviar SMS)
 - Pestaña **Prueba de módem** con estado del módem, intensidad de señal y una **consola AT**: autocompletado, referencia integrada de comandos AT (V.250, 3GPP TS 27.007/27.005), interpretación de respuestas en lenguaje sencillo, comandos rápidos, registro persistente estilo terminal y confirmación para comandos peligrosos
 - Limitación de intentos de inicio de sesión y cambio obligatorio de la contraseña generada para `admin`
@@ -357,6 +358,7 @@ Abre la interfaz en `http://localhost:5174` e inicia sesión con una cuenta de a
 | **Webhooks** | Solo administradores. Crea, edita, pausa, reanuda y elimina webhooks. Consulta [Webhooks](#webhooks). |
 | **Usuarios** | Solo administradores. Crea usuarios, concede permisos de administrador y elimina usuarios no administradores. |
 | **Módem** | Solo administradores, salvo las tarjetas de estado. Pestañas **Prueba de módem** (estado, señal y consola AT), **Configuración del módem** (perfiles de proveedor) y **Países de envío** (países de destino permitidos). |
+| **Respaldo** | Solo administradores. Descarga un respaldo de los datos y restaura uno. Consulta [Respaldo y migración](#respaldo-y-migración). |
 
 Consejos:
 
@@ -468,6 +470,23 @@ sms-gateway restore [--force] [--skip-config] ARCHIVO|-
 
 ## Respaldo y migración
 
+Con SQLite puedes hacerlo desde la página **Respaldo** de la interfaz web o desde la línea de comandos.
+
+### Desde la interfaz web
+
+La página **Respaldo** (solo administradores) descarga un respaldo y restaura uno. Ambas acciones piden tu contraseña, porque el archivo contiene secretos y restaurar sustituye todas las cuentas.
+
+Al restaurar:
+
+- El respaldo se comprueba y se actualiza al esquema actual antes de tocar nada. Se rechaza si está dañado, si procede de una versión más reciente o si no tiene ningún administrador.
+- El servidor se reinicia solo con los datos restaurados y todos deben volver a iniciar sesión. La base anterior se conserva a su lado con el sufijo `.pre-restore-<fecha>`.
+- Solo se restaura la base de datos. La configuración del servidor no cambia; para restaurarla también, usa la línea de comandos.
+- Los mensajes que estaban en cola en el respaldo y ya se enviaron desde este servidor no se vuelven a enviar. Los que siguen pendientes en el respaldo se envían si no han caducado; si restauras en otro servidor, este no puede saber cuáles envió ya el anterior.
+
+Si hay un proxy inverso delante, su límite de subida debe admitir el archivo (en nginx, `client_max_body_size`). El gateway acepta hasta 1 GB.
+
+### Desde la línea de comandos
+
 `sms-gateway backup` genera un `.tar.gz` con todo lo necesario para mover el gateway a otro servidor:
 
 - `sms-gateway.db`: una copia consistente de la base SQLite (usuarios, claves API, mensajes, contactos, webhooks, preferencias). Se puede hacer con el servidor en marcha.
@@ -565,6 +584,8 @@ La respuesta es `200` con `status` `sent`, o `failed` si el módem rechaza el me
 | POST | `/api/v1/webhooks` | JWT + admin | Crear webhook |
 | PUT | `/api/v1/webhooks/{id}` | JWT + admin | Actualizar, pausar o reanudar un webhook |
 | DELETE | `/api/v1/webhooks/{id}` | JWT + admin | Eliminar webhook |
+| POST | `/api/v1/backup` | JWT + admin | Descargar un respaldo (`{"password": "..."}`) |
+| POST | `/api/v1/backup/restore` | JWT + admin | Restaurar un respaldo (`multipart/form-data`: `password` y después `file`) |
 
 Notas:
 
@@ -710,7 +731,7 @@ src/
     src/components/   # Layout, UI compartida, chat y consola AT
     src/lib/          # Cliente API, autenticación, i18n, tema y hooks
     src/locales/      # Diccionarios en inglés y español
-    src/pages/        # Panel, Mensajes, Contactos, Claves API, Webhooks, Usuarios, Módem (pestañas)
+    src/pages/        # Panel, Mensajes, Contactos, Claves API, Webhooks, Usuarios, Módem (pestañas), Respaldo
   migrations/         # Migraciones SQL de Goose
   docs/               # Documentación de Swagger generada
 deploy/               # Unidad de systemd y configuración de ejemplo

@@ -54,6 +54,7 @@ const es: Record<MessageKey, string> = {
   'nav.webhooks': 'Webhooks',
   'nav.users': 'Usuarios',
   'nav.modem': 'Módem',
+  'nav.backup': 'Respaldo',
   'nav.modemTest': 'Prueba de módem',
   'nav.modemSetup': 'Configuración del módem',
   'nav.sendPolicy': 'Países de envío',
@@ -111,6 +112,7 @@ const es: Record<MessageKey, string> = {
   'login.submitting': 'Iniciando sesión…',
   'login.invalid': 'Usuario o contraseña no válidos',
   'login.tooMany': 'Demasiados intentos fallidos. Vuelve a intentarlo en unos minutos.',
+  'login.restored': 'Respaldo restaurado. Inicia sesión con una cuenta del respaldo.',
   'password.title': 'Cambiar contraseña',
   'password.mustChange': 'Debes cambiar tu contraseña antes de continuar.',
   'password.current': 'Contraseña actual',
@@ -300,6 +302,42 @@ const es: Record<MessageKey, string> = {
   'users.loading': 'Cargando usuarios…',
   'users.empty': 'No se encontraron usuarios.',
   'users.items': 'usuarios',
+
+  // Backup
+  'backup.description': 'Guarda una copia de los datos del gateway o vuelve a una anterior.',
+  'backup.password': 'Tu contraseña',
+  'backup.downloadTitle': 'Descargar un respaldo',
+  'backup.downloadBody':
+    'Usuarios, claves API, mensajes, contactos, webhooks y configuración en un solo archivo.',
+  'backup.secretWarning':
+    'El archivo contiene secretos, como la clave que firma las sesiones. Guárdalo en un lugar privado.',
+  'backup.download': 'Descargar respaldo',
+  'backup.downloading': 'Preparando…',
+  'backup.downloaded': 'Respaldo descargado.',
+  'backup.downloadFailed': 'No se pudo crear el respaldo.',
+  'backup.restoreTitle': 'Restaurar un respaldo',
+  'backup.restoreBody': 'Sustituye todos los datos actuales por los del respaldo.',
+  'backup.noteReplaced':
+    'Todo lo posterior al respaldo desaparece del gateway. La base actual se conserva en el servidor como archivo .pre-restore.',
+  'backup.noteSessions':
+    'El servidor se reinicia y todos deben volver a iniciar sesión, con las cuentas y contraseñas del respaldo.',
+  'backup.noteQueue': 'Los mensajes que sigan en la cola de envío del respaldo podrían enviarse.',
+  'backup.noteConfig': 'La configuración del servidor, como el puerto y el módem, no cambia.',
+  'backup.file': 'Archivo de respaldo (.tar.gz)',
+  'backup.restore': 'Restaurar respaldo',
+  'backup.uploading': 'Subiendo… {percent} %',
+  'backup.checking': 'Comprobando…',
+  'backup.confirmTitle': '¿Sustituir todos los datos?',
+  'backup.confirmBody':
+    'Los usuarios, los mensajes y todos los demás datos se sustituirán por el contenido de «{file}».',
+  'backup.restarting':
+    'Restaurando el respaldo del {date}. El servidor se está reiniciando; no cierres esta página.',
+  'backup.restoreFailed': 'No se pudo restaurar el respaldo.',
+  'backup.notApplied':
+    'El respaldo no se aplicó y el servidor sigue con los datos anteriores. Revisa el log del servidor.',
+  'backup.noAnswer': 'El servidor todavía no responde. Revisa su log.',
+  'backup.proxyLimit':
+    'El proxy situado delante del gateway no acepta un archivo tan grande. Aumenta su límite de subida o restaura desde la línea de comandos.',
 
   // Webhooks
   'webhooks.event.received': 'Mensaje recibido',
@@ -674,6 +712,18 @@ const es: Record<MessageKey, string> = {
   'apiError.address_link_local': 'no se permite la dirección link-local {address}',
   'apiError.address_not_allowed': 'no se permite la dirección {address}',
   'apiError.address_cloud_metadata': 'no se permite la dirección de metadatos de la nube {address}',
+  'apiError.backup_requires_sqlite':
+    'Los respaldos desde la web solo cubren SQLite. Con PostgreSQL, usa pg_dump y pg_restore.',
+  'apiError.backup_file_required': 'Elige un archivo de respaldo.',
+  'apiError.backup_invalid': 'El archivo no es un respaldo válido de SMS Gateway.',
+  'apiError.backup_too_large':
+    'El respaldo supera los {max} MB. Restáuralo desde la línea de comandos.',
+  'apiError.backup_without_database':
+    'El respaldo solo contiene la configuración, no la base de datos.',
+  'apiError.backup_too_new':
+    'El respaldo procede de una versión más reciente. Actualiza SMS Gateway antes de restaurarlo.',
+  'apiError.backup_without_admin': 'El respaldo no tiene ninguna cuenta de administrador.',
+  'apiError.restore_in_progress': 'Ya hay otra restauración en curso.',
 };
 
 export default es;

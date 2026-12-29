@@ -55,6 +55,7 @@ const en = {
   'nav.webhooks': 'Webhooks',
   'nav.users': 'Users',
   'nav.modem': 'Modem',
+  'nav.backup': 'Backup',
   'nav.modemTest': 'Modem Test',
   'nav.modemSetup': 'Modem Setup',
   'nav.sendPolicy': 'Send Countries',
@@ -112,6 +113,7 @@ const en = {
   'login.submitting': 'Signing in…',
   'login.invalid': 'Invalid username or password',
   'login.tooMany': 'Too many failed attempts. Try again in a few minutes.',
+  'login.restored': 'Backup restored. Sign in with an account from the backup.',
   'password.title': 'Change Password',
   'password.mustChange': 'You must change your password before continuing.',
   'password.current': 'Current Password',
@@ -301,6 +303,42 @@ const en = {
   'users.loading': 'Loading users…',
   'users.empty': 'No users found.',
   'users.items': 'users',
+
+  // Backup
+  'backup.description': 'Save a copy of the gateway data, or go back to an earlier one.',
+  'backup.password': 'Your password',
+  'backup.downloadTitle': 'Download a backup',
+  'backup.downloadBody':
+    'Users, API keys, messages, contacts, webhooks and configuration in a single file.',
+  'backup.secretWarning':
+    'The file holds secrets, such as the key that signs sessions. Keep it somewhere private.',
+  'backup.download': 'Download backup',
+  'backup.downloading': 'Preparing…',
+  'backup.downloaded': 'Backup downloaded.',
+  'backup.downloadFailed': 'Could not create the backup.',
+  'backup.restoreTitle': 'Restore a backup',
+  'backup.restoreBody': 'Replaces all current data with the data in the backup.',
+  'backup.noteReplaced':
+    'Anything newer than the backup disappears from the gateway. The current database is kept on the server as a .pre-restore file.',
+  'backup.noteSessions':
+    'The server restarts and everyone has to sign in again, with the accounts and passwords in the backup.',
+  'backup.noteQueue': 'Messages still waiting in the backup’s send queue may be sent.',
+  'backup.noteConfig': 'The server configuration, such as the port and the modem, does not change.',
+  'backup.file': 'Backup file (.tar.gz)',
+  'backup.restore': 'Restore backup',
+  'backup.uploading': 'Uploading… {percent}%',
+  'backup.checking': 'Checking…',
+  'backup.confirmTitle': 'Replace all data?',
+  'backup.confirmBody':
+    'Users, messages and all other data will be replaced with the contents of “{file}”.',
+  'backup.restarting':
+    'Restoring the backup from {date}. The server is restarting; do not close this page.',
+  'backup.restoreFailed': 'Could not restore the backup.',
+  'backup.notApplied':
+    'The backup was not applied and the server is still using the previous data. Check the server log.',
+  'backup.noAnswer': 'The server has not come back yet. Check its log.',
+  'backup.proxyLimit':
+    'The proxy in front of the gateway does not accept a file this large. Raise its upload limit or restore from the command line.',
 
   // Webhooks
   'webhooks.event.received': 'Message received',
@@ -669,6 +707,17 @@ const en = {
   'apiError.address_link_local': 'link-local address {address} is not allowed',
   'apiError.address_not_allowed': 'address {address} is not allowed',
   'apiError.address_cloud_metadata': 'cloud metadata address {address} is not allowed',
+  'apiError.backup_requires_sqlite':
+    'Backups from the web only cover SQLite. With PostgreSQL, use pg_dump and pg_restore.',
+  'apiError.backup_file_required': 'Choose a backup file.',
+  'apiError.backup_invalid': 'The file is not a valid SMS Gateway backup.',
+  'apiError.backup_too_large':
+    'The backup is larger than {max} MB. Restore it from the command line.',
+  'apiError.backup_without_database': 'The backup only holds the configuration, not the database.',
+  'apiError.backup_too_new':
+    'The backup comes from a newer version. Update SMS Gateway before restoring it.',
+  'apiError.backup_without_admin': 'The backup has no administrator account.',
+  'apiError.restore_in_progress': 'Another restore is already in progress.',
 } as const;
 
 export type MessageKey = keyof typeof en;

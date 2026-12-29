@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// maxRequestBodyBytes caps every request body. The largest legitimate body is
+// maxRequestBodyBytes caps every request body but an uploaded backup. The largest legitimate body is
 // a long SMS, far below this; without a cap an unauthenticated client could
 // make the JSON decoder buffer an arbitrarily large login request.
 const maxRequestBodyBytes = 1 << 20
@@ -30,11 +30,15 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// limitRequestBody makes reads past maxRequestBodyBytes fail, which handlers
+// limitRequestBody makes reads past the size limit fail, which handlers
 // report as an invalid request body.
 func limitRequestBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+		limit := int64(maxRequestBodyBytes)
+		if r.URL.Path == restorePath {
+			limit = maxBackupUploadBytes // read only once an admin is authenticated
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

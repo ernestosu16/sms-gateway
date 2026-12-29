@@ -24,6 +24,11 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
+// DB returns the underlying connection, for whole-database work such as backups.
+func (r *Repository) DB() *sql.DB {
+	return r.db
+}
+
 // Ping verifies the database connection is alive.
 func (r *Repository) Ping() error {
 	return r.db.Ping()
