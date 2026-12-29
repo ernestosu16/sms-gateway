@@ -221,30 +221,39 @@ Language (Auto, English, Spanish) and theme (Light, Dark, System).
 - A USB GSM modem (e.g., Huawei E220, SIM800)
 - Go 1.25+ and Node.js 22+ (for building from source)
 
-> The install script and the GitHub Releases link below use the releases published by this fork, [ernestosu16/sms-gateway](https://github.com/ernestosu16/sms-gateway). Releases of the original project are at [mattboston/sms-gateway](https://github.com/mattboston/sms-gateway/releases).
->
-> The Docker image is the one published by the original project (`ghcr.io/mattboston/sms-gateway`) and does not include the changes of this fork. To run this fork in Docker, build the image locally (see [Docker Compose](#docker-compose)).
+> The install script, the Docker image (`ghcr.io/ernestosu16/sms-gateway`) and the GitHub Releases link below are the ones published by this fork, [ernestosu16/sms-gateway](https://github.com/ernestosu16/sms-gateway). Releases of the original project are at [mattboston/sms-gateway](https://github.com/mattboston/sms-gateway/releases).
 
 ### Automated Install
 
-The install script will guide you through setting up SMS Gateway as a systemd service. It fetches the latest release automatically.
+On Linux with systemd, including Raspberry Pi OS, one command installs everything. Use curl:
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh)"
+curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
 ```
 
-This form downloads the script first and passes it to bash as an argument, which
-leaves stdin connected to your keyboard so the interactive prompts work.
-
-Or download and run manually, which also lets you read the script before running it:
+or wget:
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh
-chmod +x install.sh
-sudo ./install.sh
+wget -qO- https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
 ```
 
-You will be prompted to choose an install method and provide configuration (device path, listen address, port, JWT secret).
+It picks the binary for your system, detects the modem, writes the configuration, starts the service and shows the address and the first admin password. Run it again to upgrade: your configuration and data are kept.
+
+By default the web UI only opens from the same machine. To reach it from others on your network, as on a Raspberry Pi without a screen:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash -s -- --host 0.0.0.0
+```
+
+| Option | What it does |
+|--------|--------------|
+| `--host ADDRESS` | Listen address (default `127.0.0.1`) |
+| `--port PORT` | HTTP port (default `5174`) |
+| `--device PATH` | Modem serial device (default: detected) |
+| `--version TAG` | Install a given release instead of the latest |
+| `--interactive` | Ask for the settings |
+
+To read the script before running it, download it with `curl -fsSLO` or `wget` and run `sudo bash install.sh`.
 
 ### Manual Install: Systemd
 
@@ -331,9 +340,9 @@ docker compose up -d
 Important notes:
 
 - `JWT_SECRET` is required: Compose refuses to start without it. Keeping it in `.env` gives every `docker compose` command the same value.
-- The default image, `ghcr.io/mattboston/sms-gateway`, is published by the original project and tagged with its release versions. It does not include the changes of this fork.
-- To run this fork, build the image locally with `docker build -t sms-gateway:local .` and start it with `IMAGE_REPOSITORY=sms-gateway IMAGE_VERSION=local docker compose up -d --pull never`.
-- Set `IMAGE_VERSION` to a release tag such as `0.0.1`, or leave it at `latest`.
+- The default image, `ghcr.io/ernestosu16/sms-gateway`, is published with each release of this fork for 64-bit x86 and ARM. On 32-bit systems, use the binary instead.
+- To run your own build, create the image with `docker build -t sms-gateway:local .` and start it with `IMAGE_REPOSITORY=sms-gateway IMAGE_VERSION=local docker compose up -d --pull never`.
+- Set `IMAGE_VERSION` to a release tag such as `0.2.0`, or leave it at `latest`.
 - `DEVICE_PATH` should point at the modem node on the host, for example `/dev/ttyUSB0`.
 - The `/dev:/dev` bind is intentional so reconnects that change the modem from `/dev/ttyUSB0` to another `/dev/ttyUSB*` path do not require editing the Compose file.
 - If your Docker host enforces extra device restrictions beyond the default cgroup rules, you may still need host-specific allowances.
