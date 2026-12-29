@@ -231,25 +231,35 @@ Idioma (Auto, inglés, español) y tema (Claro, Oscuro, Sistema).
 
 ### Instalación automática
 
-El script de instalación te guía para configurar SMS Gateway como servicio de systemd. Descarga automáticamente la última versión publicada.
+En Linux con systemd, incluido Raspberry Pi OS, un solo comando lo instala todo. Con curl:
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh)"
+curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
 ```
 
-Esta forma descarga primero el script y se lo pasa a bash como argumento, de modo
-que la entrada estándar sigue conectada a tu teclado y las preguntas interactivas
-funcionan.
-
-También puedes descargarlo y ejecutarlo a mano, lo que te permite leer el script antes:
+o con wget:
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh
-chmod +x install.sh
-sudo ./install.sh
+wget -qO- https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
 ```
 
-Se te pedirá que elijas un método de instalación y la configuración (ruta del dispositivo, dirección de escucha, puerto y secreto JWT).
+Elige el binario de tu sistema, detecta el módem, escribe la configuración, arranca el servicio y muestra la dirección y la primera contraseña de administrador. Ejecútalo de nuevo para actualizar: se conservan la configuración y los datos.
+
+Por defecto la interfaz web solo se abre desde la misma máquina. Para entrar desde otras de tu red, como en una Raspberry Pi sin pantalla:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash -s -- --host 0.0.0.0
+```
+
+| Opción | Qué hace |
+|--------|----------|
+| `--host DIRECCIÓN` | Dirección de escucha (por defecto `127.0.0.1`) |
+| `--port PUERTO` | Puerto HTTP (por defecto `5174`) |
+| `--device RUTA` | Dispositivo serie del módem (por defecto se detecta) |
+| `--version ETIQUETA` | Instala una versión concreta en lugar de la última |
+| `--interactive` | Pregunta la configuración |
+
+Para leer el script antes de ejecutarlo, descárgalo con `curl -fsSLO` o `wget` y ejecuta `sudo bash install.sh`.
 
 ### Instalación manual: systemd
 

@@ -103,6 +103,28 @@ jobs:
       - name: Run Go tests
         run: cd src && go test ./...
 
+  # Runs the installer the way the README says, against the latest release and
+  # the runner's own systemd.
+  installer:
+    name: Installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install with curl
+        run: |
+          cat install.sh | sudo bash -s -- --port 5180 | tee install.log
+          grep -q 'Sign in: .*admin' install.log
+          curl -s http://127.0.0.1:5180/api/v1/health | grep '"database":"ok"'
+
+      - name: Upgrade with wget only
+        run: |
+          sudo sha256sum /opt/sms-gateway/sms-gateway.conf > before
+          sudo mv "$(command -v curl)" /tmp/curl
+          cat install.sh | sudo bash
+          sudo sha256sum -c before
+          wget -qO- --content-on-error http://127.0.0.1:5180/api/v1/health | grep '"database":"ok"'
+
   build:
     name: Build
     runs-on: ubuntu-latest

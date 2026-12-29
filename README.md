@@ -227,24 +227,35 @@ Language (Auto, English, Spanish) and theme (Light, Dark, System).
 
 ### Automated Install
 
-The install script will guide you through setting up SMS Gateway as a systemd service. It fetches the latest release automatically.
+On Linux with systemd, including Raspberry Pi OS, one command installs everything. Use curl:
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh)"
+curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
 ```
 
-This form downloads the script first and passes it to bash as an argument, which
-leaves stdin connected to your keyboard so the interactive prompts work.
-
-Or download and run manually, which also lets you read the script before running it:
+or wget:
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh
-chmod +x install.sh
-sudo ./install.sh
+wget -qO- https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
 ```
 
-You will be prompted to choose an install method and provide configuration (device path, listen address, port, JWT secret).
+It picks the binary for your system, detects the modem, writes the configuration, starts the service and shows the address and the first admin password. Run it again to upgrade: your configuration and data are kept.
+
+By default the web UI only opens from the same machine. To reach it from others on your network, as on a Raspberry Pi without a screen:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash -s -- --host 0.0.0.0
+```
+
+| Option | What it does |
+|--------|--------------|
+| `--host ADDRESS` | Listen address (default `127.0.0.1`) |
+| `--port PORT` | HTTP port (default `5174`) |
+| `--device PATH` | Modem serial device (default: detected) |
+| `--version TAG` | Install a given release instead of the latest |
+| `--interactive` | Ask for the settings |
+
+To read the script before running it, download it with `curl -fsSLO` or `wget` and run `sudo bash install.sh`.
 
 ### Manual Install: Systemd
 

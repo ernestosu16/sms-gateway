@@ -6,7 +6,13 @@ DEBUG="${DEBUG:-0}"
 REPO="ernestosu16/sms-gateway"
 INSTALL_DIR="/opt/sms-gateway"
 SERVICE_USER="sms-gateway"
-REGISTRY="ghcr.io"
+
+# Set by the command line options.
+VERSION="latest"
+DEVICE_PATH=""
+LISTEN_HOST=""
+LISTEN_PORT=""
+INTERACTIVE=0
 
 # --- Helpers ---
 
@@ -17,17 +23,42 @@ fatal() { error "$@"; exit 1; }
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--debug]
+Install or upgrade SMS Gateway as a systemd service.
+
+  curl -fsSL https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
+  wget -qO-  https://raw.githubusercontent.com/ernestosu16/sms-gateway/main/install.sh | sudo bash
+
+Options go after "bash -s --", for example: ... | sudo bash -s -- --host 0.0.0.0
 
 Options:
-  -d, --debug  Enable verbose debug output (set -x)
-  -h, --help   Show this help message
+      --device PATH   Modem serial device (default: detected)
+      --host ADDRESS  Listen address (default: 127.0.0.1; 0.0.0.0 allows other machines)
+      --port PORT     HTTP port (default: 5174)
+      --version TAG   Release to install (default: the latest)
+  -i, --interactive   Ask for the settings instead of using the defaults
+  -d, --debug         Enable verbose debug output (set -x)
+  -h, --help          Show this help message
+
+An existing installation is upgraded and keeps its configuration and data.
 EOF
 }
 
 parse_args() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --device|--host|--port|--version)
+        [ -n "${2:-}" ] || fatal "$1 needs a value"
+        case "$1" in
+          --device)  DEVICE_PATH="$2" ;;
+          --host)    LISTEN_HOST="$2" ;;
+          --port)    LISTEN_PORT="$2" ;;
+          --version) VERSION="${2#v}" ;;
+        esac
+        shift
+        ;;
+      -i|--interactive)
+        INTERACTIVE=1
+        ;;
       -d|--debug)
         DEBUG=1
         ;;
@@ -42,6 +73,10 @@ parse_args() {
     shift
   done
 
+  case "$LISTEN_PORT" in
+    *[!0-9]*) fatal "Invalid port: $LISTEN_PORT" ;;
+  esac
+
   if [ "$DEBUG" = "1" ]; then
     info "Debug mode enabled"
     set -x
@@ -50,6 +85,15 @@ parse_args() {
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || fatal "Required command not found: $1"
+}
+
+# Print the contents of a URL, with whichever of curl and wget is installed.
+fetch() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$1"
+  else
+    wget -qO- "$1"
+  fi
 }
 
 need_root() {
@@ -132,35 +176,30 @@ detect_arch() {
   esac
 }
 
-# --- Fetch latest release tag ---
-
-get_latest_version() {
-  local url="https://api.github.com/repos/${REPO}/releases/latest" body
-  if ! body="$(curl -fsSL "$url")"; then
-    error "Could not reach $url"
-    error "Check the network, DNS, and the system clock (date: $(date)); a wrong clock breaks TLS"
-    return 1
-  fi
-  printf '%s\n' "$body" | sed -n -E 's/.*"tag_name": *"([^"]+)".*/\1/p' | head -n 1
-}
+# --- Download ---
 
 # Download the release binary for $arch to $dest, verify it against the
 # release checksums, and check that it runs on this machine.
 download_binary() {
-  local version="$1" arch="$2" dest="$3"
-  local base="https://github.com/${REPO}/releases/download/${version}"
+  local arch="$1" dest="$2"
+  local base="https://github.com/${REPO}/releases/download/${VERSION}"
+  if [ "$VERSION" = "latest" ]; then
+    base="https://github.com/${REPO}/releases/latest/download"
+  fi
   local name="sms-gateway-${arch}" tmp
 
   tmp="$(mktemp "${dest}.XXXXXX")"
   trap "rm -f '$tmp'" EXIT
 
-  info "Downloading sms-gateway ${version} (${arch})..."
-  curl -fsSL -o "$tmp" "${base}/${name}" \
-    || fatal "Download failed: ${base}/${name} (release ${version} may not include ${arch})"
+  info "Downloading sms-gateway ${VERSION} (${arch})..."
+  if ! fetch "${base}/${name}" >"$tmp"; then
+    error "Check the network, DNS, and the system clock (date: $(date)); a wrong clock breaks TLS"
+    fatal "Download failed: ${base}/${name} (the release may not include ${arch})"
+  fi
 
   if command -v sha256sum >/dev/null 2>&1; then
     local expected actual
-    expected="$(curl -fsSL "${base}/checksums.txt" | awk -v n="$name" '$2 == n { print $1 }')" || expected=""
+    expected="$(fetch "${base}/checksums.txt" | awk -v n="$name" '$2 == n { print $1 }')" || expected=""
     if [ -n "$expected" ]; then
       actual="$(sha256sum "$tmp" | awk '{ print $1 }')"
       [ "$expected" = "$actual" ] || fatal "Checksum mismatch for $name (expected $expected, got $actual)"
@@ -189,7 +228,9 @@ download_binary() {
 list_serial_devices() {
   local d
   for d in /dev/ttyUSB* /dev/ttyACM*; do
-    [ -e "$d" ] && printf '%s ' "$d"
+    # Not "[ ] && printf": a missing last device would make the function fail,
+    # and set -e would end the install without a message.
+    if [ -e "$d" ]; then printf '%s ' "$d"; fi
   done
 }
 
@@ -198,12 +239,15 @@ list_serial_devices() {
 install_systemd() {
   need_root
   local cmd
-  for cmd in curl systemctl useradd usermod getent mktemp od; do
+  for cmd in systemctl useradd usermod getent mktemp od; do
     need_cmd "$cmd"
   done
-  [ -d /run/systemd/system ] || fatal "systemd is not running on this system; use the Docker install instead"
+  if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+    fatal "curl or wget is required"
+  fi
+  [ -d /run/systemd/system ] || fatal "systemd is not running on this system; use Docker instead: https://github.com/${REPO}#docker-compose"
 
-  local arch version mode
+  local arch mode
 
   mode="install"
   if [ -f "${INSTALL_DIR}/sms-gateway" ] || [ -f /etc/systemd/system/sms-gateway.service ]; then
@@ -215,13 +259,8 @@ install_systemd() {
   arch="$(detect_arch)"
   info "Detected platform: $(uname -m), userland $(userland_bits)-bit, using ${arch}"
 
-  info "Fetching latest release..."
-  version="$(get_latest_version)" || fatal "Could not determine latest version"
-  [ -n "$version" ] || fatal "Could not determine latest version"
-  info "Latest version: $version"
-
   # Configuration values used only when creating a new config file.
-  local device_path="/dev/ttyUSB2" jwt_secret="" host="127.0.0.1" port="5174"
+  local device_path="/dev/ttyUSB2" jwt_secret="" host="${LISTEN_HOST:-127.0.0.1}" port="${LISTEN_PORT:-5174}"
   if [ "$mode" = "install" ]; then
     local devices
     devices="$(list_serial_devices)"
@@ -234,12 +273,19 @@ install_systemd() {
     else
       warn "No /dev/ttyUSB* or /dev/ttyACM* device found; is the modem plugged in?"
     fi
-    prompt device_path "Serial device path" "$device_path"
-    prompt host "HTTP listen address (0.0.0.0 to allow other machines)" "$host"
-    prompt port "HTTP port" "$port"
-    prompt jwt_secret "JWT secret (leave blank to auto-generate)" ""
+    device_path="${DEVICE_PATH:-$device_path}"
+    if [ "$INTERACTIVE" = "1" ]; then
+      prompt device_path "Serial device path" "$device_path"
+      prompt host "HTTP listen address (0.0.0.0 to allow other machines)" "$host"
+      prompt port "HTTP port" "$port"
+      prompt jwt_secret "JWT secret (leave blank to auto-generate)" ""
+    fi
+    info "Modem device: $device_path"
   else
-    info "Upgrade mode: skipping config prompts"
+    info "Keeping the existing configuration"
+    if [ -n "${DEVICE_PATH}${LISTEN_HOST}${LISTEN_PORT}" ]; then
+      warn "--device, --host and --port only apply to new installs; edit ${INSTALL_DIR}/sms-gateway.conf instead"
+    fi
   fi
 
   # sms-gateway refuses to start with a shorter secret.
@@ -287,7 +333,7 @@ install_systemd() {
   if [ -f "${INSTALL_DIR}/sms-gateway" ]; then
     info "Replacing existing binary"
   fi
-  download_binary "$version" "$arch" "${INSTALL_DIR}/sms-gateway"
+  download_binary "$arch" "${INSTALL_DIR}/sms-gateway"
 
   # Write config file (don't overwrite existing)
   local config_file="${INSTALL_DIR}/sms-gateway.conf"
@@ -349,6 +395,8 @@ SupplementaryGroups=dialout
 WantedBy=multi-user.target
 EOF
 
+  local started
+  started="$(date '+%Y-%m-%d %H:%M:%S')"
   systemctl daemon-reload
   systemctl enable sms-gateway
   if [ "$mode" = "upgrade" ]; then
@@ -377,37 +425,45 @@ EOF
   info "  Service: sms-gateway.service"
   info "  Status:  ${service_state:-unknown} (enabled: ${service_enabled:-unknown})"
   info ""
-  info "Start with: sudo systemctl start sms-gateway"
+  print_access "$config_file" "$started"
+  info "Settings:   sudo nano ${config_file} && sudo systemctl restart sms-gateway"
   info "Logs:       sudo journalctl -u sms-gateway -f"
 }
 
-# --- Docker install ---
+# Tell the operator how to open the web UI and sign in for the first time.
+print_access() {
+  local config_file="$1" started="$2" host port address login
+  host="$(sed -n 's/^HOST=//p' "$config_file" | tail -n 1)"
+  port="$(sed -n 's/^PORT=//p' "$config_file" | tail -n 1)"
+  host="${host:-127.0.0.1}"
+  port="${port:-5174}"
 
-install_docker() {
-  info "Docker installation coming soon!"
+  case "$host" in
+    127.*|localhost)
+      info "Open:       http://localhost:${port} (from this machine only)"
+      info "            To allow other machines, set HOST=0.0.0.0 in the settings"
+      ;;
+    0.0.0.0)
+      address="$(hostname -I 2>/dev/null | awk '{ print $1 }')" || address=""
+      info "Open:       http://${address:-localhost}:${port}"
+      ;;
+    *) info "Open:       http://${host}:${port}" ;;
+  esac
+
+  # The server logs the generated admin password once, on its first start.
+  login="$(journalctl -u sms-gateway --since "$started" --no-pager -o cat 2>/dev/null \
+    | sed -n 's/.*Admin login: //p' | tail -n 1)" || login=""
+  if [ -n "$login" ]; then
+    info "Sign in:    ${login}"
+    info "            You will choose a new password on first login"
+  fi
 }
 
 # --- Main ---
 
 main() {
   parse_args "$@"
-
-  echo ""
-  echo "  SMS Gateway Installer"
-  echo "  ====================="
-  echo ""
-  echo "  1) Systemd  - Install as a native Linux service"
-  echo "  2) Docker   - Run as a Docker container"
-  echo ""
-
-  local choice
-  prompt choice "Install method" "1"
-
-  case "$choice" in
-    1|systemd)  install_systemd ;;
-    2|docker)   install_docker ;;
-    *)          fatal "Invalid choice: $choice" ;;
-  esac
+  install_systemd
 }
 
 main "$@"
