@@ -1,6 +1,6 @@
 services:
   sms-gateway:
-    image: ${IMAGE_REPOSITORY:-ghcr.io/mattboston/sms-gateway}:${IMAGE_VERSION:-latest}
+    image: ${IMAGE_REPOSITORY:-ghcr.io/ernestosu16/sms-gateway}:${IMAGE_VERSION:-latest}
     pull_policy: always
     container_name: sms-gateway
     restart: unless-stopped

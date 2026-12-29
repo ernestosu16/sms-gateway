@@ -221,9 +221,7 @@ Language (Auto, English, Spanish) and theme (Light, Dark, System).
 - A USB GSM modem (e.g., Huawei E220, SIM800)
 - Go 1.25+ and Node.js 22+ (for building from source)
 
-> The install script and the GitHub Releases link below use the releases published by this fork, [ernestosu16/sms-gateway](https://github.com/ernestosu16/sms-gateway). Releases of the original project are at [mattboston/sms-gateway](https://github.com/mattboston/sms-gateway/releases).
->
-> The Docker image is the one published by the original project (`ghcr.io/mattboston/sms-gateway`) and does not include the changes of this fork. To run this fork in Docker, build the image locally (see [Docker Compose](#docker-compose)).
+> The install script, the Docker image (`ghcr.io/ernestosu16/sms-gateway`) and the GitHub Releases link below are the ones published by this fork, [ernestosu16/sms-gateway](https://github.com/ernestosu16/sms-gateway). Releases of the original project are at [mattboston/sms-gateway](https://github.com/mattboston/sms-gateway/releases).
 
 ### Automated Install
 
@@ -346,9 +344,9 @@ docker compose up -d
 Important notes:
 
 - `JWT_SECRET` is required: Compose refuses to start without it. Keeping it in `.env` gives every `docker compose` command the same value.
-- The default image, `ghcr.io/mattboston/sms-gateway`, is published by the original project and tagged with its release versions. It does not include the changes of this fork.
-- To run this fork, build the image locally with `docker build -t sms-gateway:local .` and start it with `IMAGE_REPOSITORY=sms-gateway IMAGE_VERSION=local docker compose up -d --pull never`.
-- Set `IMAGE_VERSION` to a release tag such as `0.0.1`, or leave it at `latest`.
+- The default image, `ghcr.io/ernestosu16/sms-gateway`, is published with each release of this fork for 64-bit x86 and ARM. On 32-bit systems, use the binary instead.
+- To run your own build, create the image with `docker build -t sms-gateway:local .` and start it with `IMAGE_REPOSITORY=sms-gateway IMAGE_VERSION=local docker compose up -d --pull never`.
+- Set `IMAGE_VERSION` to a release tag such as `0.2.0`, or leave it at `latest`.
 - `DEVICE_PATH` should point at the modem node on the host, for example `/dev/ttyUSB0`.
 - The `/dev:/dev` bind is intentional so reconnects that change the modem from `/dev/ttyUSB0` to another `/dev/ttyUSB*` path do not require editing the Compose file.
 - If your Docker host enforces extra device restrictions beyond the default cgroup rules, you may still need host-specific allowances.
