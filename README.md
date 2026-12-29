@@ -111,7 +111,7 @@ off a runbook.
 - SQLite (default) or PostgreSQL database
 - Interactive Swagger API documentation at `/swagger/`
 - Single binary deployment (frontend embedded via `go:embed`)
-- Cross-platform: Linux (x86_64, ARM64), Raspberry Pi (32 and 64-bit), Windows, macOS (Intel and Apple Silicon) and FreeBSD
+- Cross-platform: Linux (x86_64, x86 32-bit, ARM64), Raspberry Pi (32 and 64-bit), Windows, macOS (Intel and Apple Silicon) and FreeBSD
 - Docker image published to GHCR
 
 ## Hardware Requirements
@@ -282,7 +282,7 @@ chmod +x sms-gateway-linux-amd64
 
 `JWT_SECRET` must be at least 32 characters; generate it once with `openssl rand -base64 32` and keep it, since changing it signs everyone out.
 
-Each release has a binary for Linux (`linux-amd64`, `linux-arm64`, `linux-arm7`, `linux-arm6`), Windows (`windows-amd64.exe`, `windows-arm64.exe`), macOS (`darwin-arm64` for Apple Silicon, `darwin-amd64` for Intel) and FreeBSD (`freebsd-amd64`, `freebsd-arm64`), plus `checksums.txt`.
+Each release has a binary for Linux (`linux-amd64`, `linux-arm64`, `linux-arm7`, `linux-arm6`, `linux-386`), Windows (`windows-amd64.exe`, `windows-arm64.exe`, `windows-386.exe`), macOS (`darwin-arm64` for Apple Silicon, `darwin-amd64` for Intel) and FreeBSD (`freebsd-amd64`, `freebsd-arm64`), plus `checksums.txt`.
 
 Outside Linux, also pass `--db-dsn` with the path for the database, because the default is under `/opt/sms-gateway`. On Windows the modem is a COM port, shown in Device Manager:
 

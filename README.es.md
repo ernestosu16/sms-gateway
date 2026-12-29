@@ -115,7 +115,7 @@ lanzar un procedimiento.
 - Base de datos SQLite (por defecto) o PostgreSQL
 - Documentación interactiva de la API con Swagger en `/swagger/`
 - Despliegue en un único binario (frontend embebido con `go:embed`)
-- Multiplataforma: Linux (x86_64, ARM64), Raspberry Pi (32 y 64 bits), Windows, macOS (Intel y Apple Silicon) y FreeBSD
+- Multiplataforma: Linux (x86_64, x86 de 32 bits, ARM64), Raspberry Pi (32 y 64 bits), Windows, macOS (Intel y Apple Silicon) y FreeBSD
 - Imagen Docker publicada en GHCR
 
 ## Requisitos de hardware
@@ -287,7 +287,7 @@ chmod +x sms-gateway-linux-amd64
 
 `JWT_SECRET` debe tener al menos 32 caracteres; genéralo una vez con `openssl rand -base64 32` y consérvalo, porque si cambia se cierra la sesión de todos los usuarios.
 
-Cada versión incluye un binario para Linux (`linux-amd64`, `linux-arm64`, `linux-arm7`, `linux-arm6`), Windows (`windows-amd64.exe`, `windows-arm64.exe`), macOS (`darwin-arm64` para Apple Silicon, `darwin-amd64` para Intel) y FreeBSD (`freebsd-amd64`, `freebsd-arm64`), además de `checksums.txt`.
+Cada versión incluye un binario para Linux (`linux-amd64`, `linux-arm64`, `linux-arm7`, `linux-arm6`, `linux-386`), Windows (`windows-amd64.exe`, `windows-arm64.exe`, `windows-386.exe`), macOS (`darwin-arm64` para Apple Silicon, `darwin-amd64` para Intel) y FreeBSD (`freebsd-amd64`, `freebsd-arm64`), además de `checksums.txt`.
 
 Fuera de Linux, indica también `--db-dsn` con la ruta de la base de datos, porque la ruta por defecto está en `/opt/sms-gateway`. En Windows el módem es un puerto COM, que aparece en el Administrador de dispositivos:
 
