@@ -65,6 +65,11 @@ jobs:
       - name: Run Go tests
         run: cd src && go test -race -coverprofile=coverage.out ./...
 
+      # 32-bit code runs as is on the x86_64 runner, and stands in for the
+      # 32-bit ARM binaries too.
+      - name: Run Go tests (32-bit)
+        run: cd src && CGO_ENABLED=0 GOARCH=386 go test ./...
+
       - name: Upload coverage
         uses: actions/upload-artifact@v5
         with:
@@ -154,8 +159,8 @@ jobs:
       - name: Cross-compile release targets
         run: |
           cd src
-          for target in linux/arm64 linux/arm darwin/amd64 darwin/arm64 \
-            windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64; do
+          for target in linux/arm64 linux/arm linux/386 darwin/amd64 darwin/arm64 \
+            windows/amd64 windows/arm64 windows/386 freebsd/amd64 freebsd/arm64; do
             echo "$target"
             CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null ./cmd/sms-gateway
           done

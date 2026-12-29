@@ -35,6 +35,9 @@ jobs:
             goarch: arm
             goarm: "6"
             suffix: linux-arm6
+          - goos: linux
+            goarch: "386"
+            suffix: linux-386
           - goos: darwin
             goarch: arm64
             suffix: darwin-arm64
@@ -47,6 +50,9 @@ jobs:
           - goos: windows
             goarch: arm64
             suffix: windows-arm64.exe
+          - goos: windows
+            goarch: "386"
+            suffix: windows-386.exe
           - goos: freebsd
             goarch: amd64
             suffix: freebsd-amd64

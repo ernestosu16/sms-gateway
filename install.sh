@@ -160,9 +160,13 @@ detect_arch() {
 
   case "$machine" in
     x86_64|amd64)
-      [ "$bits" = "32" ] && fatal "Unsupported platform: 32-bit userland on $machine"
-      echo "linux-amd64"
+      if [ "$bits" = "32" ]; then
+        echo "linux-386"
+      else
+        echo "linux-amd64"
+      fi
       ;;
+    i[3-6]86) echo "linux-386" ;;
     aarch64|arm64|armv8*)
       if [ "$bits" = "32" ] || [ "$machine" = "armv8l" ]; then
         echo "linux-arm7"
