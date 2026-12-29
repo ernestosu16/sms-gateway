@@ -76,15 +76,12 @@ jobs:
           name: coverage
           path: src/coverage.out
 
-  # The release ships binaries for these systems too, where paths and file
-  # locking differ from Linux.
-  test-os:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
+  # The release ships Windows binaries too, where paths and file locking differ
+  # from Linux. There is no macOS job because GitHub rarely had a runner for it;
+  # the build job still checks that the macOS binaries compile.
+  test-windows:
+    name: Test (windows-latest)
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
