@@ -281,9 +281,17 @@ func stageDatabase(r io.Reader, dbPath string) (string, error) {
 	return f.Name(), nil
 }
 
+// readOnlyDSN returns a SQLite URI for path. An absolute Windows path needs a
+// leading slash (file:///C:/dir), or its drive is taken for a host name.
+func readOnlyDSN(path string) string {
+	if filepath.VolumeName(path) != "" {
+		path = "/" + path
+	}
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro"}).String()
+}
+
 func checkIntegrity(path string) error {
-	dsn := (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}).String()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("sqlite", readOnlyDSN(path))
 	if err != nil {
 		return fmt.Errorf("opening backed up database: %w", err)
 	}

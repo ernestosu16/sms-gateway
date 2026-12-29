@@ -71,6 +71,38 @@ jobs:
           name: coverage
           path: src/coverage.out
 
+  # The release ships binaries for these systems too, where paths and file
+  # locking differ from Linux.
+  test-os:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Build frontend
+        run: cd src/web && npm ci && npm run build
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+
+      - name: Run Go tests
+        run: cd src && go test ./...
+
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -94,6 +126,17 @@ jobs:
 
       - name: Build Go binary
         run: cd src && CGO_ENABLED=0 go build -o ../bin/sms-gateway ./cmd/sms-gateway
+
+      # Keep in step with the matrix in release.yml, so a system that stops
+      # compiling fails a pull request instead of a tagged release.
+      - name: Cross-compile release targets
+        run: |
+          cd src
+          for target in linux/arm64 linux/arm darwin/amd64 darwin/arm64 \
+            windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64; do
+            echo "$target"
+            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null ./cmd/sms-gateway
+          done
 
       - name: Verify swagger docs are up to date
         run: |
