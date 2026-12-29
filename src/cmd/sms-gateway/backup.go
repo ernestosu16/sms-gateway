@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/mattboston/sms-gateway/internal/backup"
@@ -14,7 +13,6 @@ import (
 	"github.com/mattboston/sms-gateway/internal/config"
 	"github.com/mattboston/sms-gateway/internal/database"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 func backupCmd() *cobra.Command {
@@ -47,14 +45,14 @@ With PostgreSQL only the config is archived; back up the database with pg_dump.`
 
 			opts := backup.CreateOptions{
 				DBDriver:        cfg.DBDriver,
-				ConfigFile:      viper.GetString("config_file"),
-				GeneratedConfig: generatedConfig(cfg),
+				ConfigFile:      cfg.ConfigFile,
+				GeneratedConfig: cfg.EnvFile(),
 				AppVersion:      buildinfo.String(),
 				Now:             now,
 			}
 			if cfg.DBDriver == "sqlite" {
-				if _, err := os.Stat(sqlitePath(cfg.DBDSN)); err != nil {
-					return fmt.Errorf("database %s: %w", sqlitePath(cfg.DBDSN), err)
+				if _, err := os.Stat(database.SQLitePath(cfg.DBDSN)); err != nil {
+					return fmt.Errorf("database %s: %w", database.SQLitePath(cfg.DBDSN), err)
 				}
 				db, err := database.New(cfg.DBDriver, cfg.DBDSN)
 				if err != nil {
@@ -163,12 +161,12 @@ with a .pre-restore-<date> suffix. Use "-" to read the archive from stdin.`,
 			}
 
 			opts := backup.RestoreOptions{
-				ConfigFile: viper.GetString("config_file"),
+				ConfigFile: cfg.ConfigFile,
 				SkipConfig: skipConfig,
 				Force:      force,
 			}
 			if cfg.DBDriver == "sqlite" {
-				opts.DBPath = sqlitePath(cfg.DBDSN)
+				opts.DBPath = database.SQLitePath(cfg.DBDSN)
 			}
 
 			res, err := backup.Restore(in, opts)
@@ -210,31 +208,4 @@ with a .pre-restore-<date> suffix. Use "-" to read the archive from stdin.`,
 	cmd.Flags().Bool("force", false, "Replace existing files (they are kept with a .pre-restore suffix)")
 	cmd.Flags().Bool("skip-config", false, "Leave the config file untouched and restore only the database")
 	return cmd
-}
-
-// sqlitePath returns the file path of a SQLite DSN, dropping a file: prefix
-// and any query parameters.
-func sqlitePath(dsn string) string {
-	path := strings.TrimPrefix(dsn, "file:")
-	if i := strings.IndexByte(path, '?'); i >= 0 {
-		path = path[:i]
-	}
-	return path
-}
-
-// generatedConfig renders the settings in effect as a config file, used when
-// the gateway is configured only through environment variables.
-func generatedConfig(cfg *config.Config) []byte {
-	var b strings.Builder
-	fmt.Fprintf(&b, "DB_DRIVER=%s\n", cfg.DBDriver)
-	fmt.Fprintf(&b, "DB_DSN=%s\n", cfg.DBDSN)
-	fmt.Fprintf(&b, "DEVICE_PATH=%s\n", cfg.DevicePath)
-	fmt.Fprintf(&b, "BAUD_RATE=%d\n", cfg.BaudRate)
-	fmt.Fprintf(&b, "HOST=%s\n", cfg.Host)
-	fmt.Fprintf(&b, "PORT=%d\n", cfg.Port)
-	fmt.Fprintf(&b, "JWT_SECRET=%s\n", cfg.JWTSecret)
-	if cfg.DevMode {
-		b.WriteString("DEV_MODE=true\n")
-	}
-	return []byte(b.String())
 }

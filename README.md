@@ -92,6 +92,7 @@ off a runbook.
 - Test API keys for dev/staging: they read messages normally, but the SMS they send are simulated (stored and reported to webhooks as sent with `simulated: true`, never handed to the modem)
 - Signed webhooks for real-time notifications on received, sent and failed messages
 - User management with admin roles; admins can delete non-admin users (admin accounts are protected)
+- **Backup** page to download a copy of the data and restore it from the browser (SQLite)
 - **Modem** page with three tabs: **Modem Test**, **Modem Setup** (carrier profiles whose AT commands prepare a SIM) and **Send Countries** (which countries outbound SMS may go to)
 - **Modem Test** tab with modem status, signal strength and an **AT console**: autocomplete, a built-in AT command reference (V.250, 3GPP TS 27.007/27.005), plain-language decoding of responses, quick commands, a persistent terminal-style log, and confirmation for risky commands
 - Login throttling and a forced password change for the generated admin account
@@ -110,7 +111,7 @@ off a runbook.
 - SQLite (default) or PostgreSQL database
 - Interactive Swagger API documentation at `/swagger/`
 - Single binary deployment (frontend embedded via `go:embed`)
-- Cross-platform: Linux x86_64, Linux ARM64, macOS ARM64, Raspberry Pi (32 and 64-bit)
+- Cross-platform: Linux (x86_64, ARM64), Raspberry Pi (32 and 64-bit), Windows, macOS (Intel and Apple Silicon) and FreeBSD
 - Docker image published to GHCR
 
 ## Hardware Requirements
@@ -281,6 +282,20 @@ chmod +x sms-gateway-linux-amd64
 
 `JWT_SECRET` must be at least 32 characters; generate it once with `openssl rand -base64 32` and keep it, since changing it signs everyone out.
 
+Each release has a binary for Linux (`linux-amd64`, `linux-arm64`, `linux-arm7`, `linux-arm6`), Windows (`windows-amd64.exe`, `windows-arm64.exe`), macOS (`darwin-arm64` for Apple Silicon, `darwin-amd64` for Intel) and FreeBSD (`freebsd-amd64`, `freebsd-arm64`), plus `checksums.txt`.
+
+Outside Linux, also pass `--db-dsn` with the path for the database, because the default is under `/opt/sms-gateway`. On Windows the modem is a COM port, shown in Device Manager:
+
+```powershell
+.\sms-gateway-windows-amd64.exe serve --device-path COM3 --db-dsn .\sms-gateway.db --jwt-secret "<at least 32 random characters>"
+```
+
+The binaries are not signed. Windows SmartScreen may ask for confirmation; on macOS, clear the download mark first:
+
+```bash
+xattr -d com.apple.quarantine sms-gateway-darwin-arm64
+```
+
 ### From Source
 
 ```bash
@@ -352,6 +367,7 @@ Open the WebUI at `http://localhost:5174` and sign in with an admin account. The
 | **Webhooks** | Admin only. Create, edit, pause, resume and delete webhooks. See [Webhooks](#webhooks). |
 | **Users** | Admin only. Create users, grant admin rights and delete non-admin users. |
 | **Modem** | Admin only, except the status cards. Tabs for **Modem Test** (status, signal and the AT console), **Modem Setup** (carrier profiles) and **Send Countries** (allowed destination countries). |
+| **Backup** | Admin only. Download a backup of the data and restore one. See [Backup and migration](#backup-and-migration). |
 
 Tips:
 
@@ -463,6 +479,23 @@ sms-gateway restore [--force] [--skip-config] FILE|-
 
 ## Backup and migration
 
+With SQLite you can do this from the **Backup** page of the Web UI or from the command line.
+
+### From the Web UI
+
+The **Backup** page (admin only) downloads a backup and restores one. Both ask for your password, because the file holds secrets and a restore replaces every account.
+
+When you restore:
+
+- The backup is checked and brought to the current schema before anything is touched. It is refused if it is damaged, comes from a newer version or has no administrator.
+- The server restarts by itself on the restored data and everyone has to sign in again. The previous database is kept next to it with a `.pre-restore-<date>` suffix.
+- Only the database is restored. The server configuration does not change; use the command line to restore it too.
+- Messages that were queued in the backup and have since been sent by this server are not sent again. Those still pending in the backup are sent unless they have expired; when you restore on another server, it cannot know which ones the old one already sent.
+
+If there is a reverse proxy in front, its upload limit must allow the file (`client_max_body_size` in nginx). The gateway accepts up to 1 GB.
+
+### From the command line
+
 `sms-gateway backup` writes a `.tar.gz` with everything needed to move the gateway to another server:
 
 - `sms-gateway.db`: a consistent snapshot of the SQLite database (users, API keys, messages, contacts, webhooks, settings). It is safe to take while the server is running.
@@ -560,6 +593,8 @@ The response is `200` with `status` `sent`, or `failed` when the modem rejects t
 | POST | `/api/v1/webhooks` | JWT + Admin | Create webhook |
 | PUT | `/api/v1/webhooks/{id}` | JWT + Admin | Update, pause or resume a webhook |
 | DELETE | `/api/v1/webhooks/{id}` | JWT + Admin | Delete webhook |
+| POST | `/api/v1/backup` | JWT + Admin | Download a backup (`{"password": "..."}`) |
+| POST | `/api/v1/backup/restore` | JWT + Admin | Restore a backup (`multipart/form-data`: `password`, then `file`) |
 
 Notes:
 
@@ -701,7 +736,7 @@ src/
     src/components/   # Layout, shared UI, chat and AT console components
     src/lib/          # API client, auth, i18n, theme and hooks
     src/locales/      # English and Spanish dictionaries
-    src/pages/        # Dashboard, Chats, Contacts, API Keys, Webhooks, Users, Modem (tabs)
+    src/pages/        # Dashboard, Chats, Contacts, API Keys, Webhooks, Users, Modem (tabs), Backup
   migrations/         # Goose SQL migrations
   docs/               # Generated Swagger docs
 deploy/               # systemd unit and example config

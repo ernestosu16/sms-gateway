@@ -425,3 +425,15 @@ func (p SendCountryPolicy) CheckDestination(phone string) error {
 		return apperr.New("sending_disabled", "sending SMS is disabled", nil)
 	}
 }
+
+// BackupRequest is the JSON body for downloading a backup.
+type BackupRequest struct {
+	Password string `json:"password"`
+}
+
+// RestoreResponse is returned once a backup is accepted, just before the
+// server restarts on it.
+type RestoreResponse struct {
+	Message         string    `json:"message"`
+	BackupCreatedAt time.Time `json:"backup_created_at"`
+}

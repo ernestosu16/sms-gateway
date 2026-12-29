@@ -153,3 +153,11 @@ export const SidebarIcon = icon(
     <path d="M9 3v18" />
   </>,
 );
+export const DatabaseIcon = icon(
+  <>
+    <ellipse cx="12" cy="5" rx="8" ry="3" />
+    <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+  </>,
+);
+export const DownloadIcon = icon(<path d="M12 3v12M7 10l5 5 5-5M4 21h16" />);
+export const UploadIcon = icon(<path d="M12 15V3M7 8l5-5 5 5M4 21h16" />);

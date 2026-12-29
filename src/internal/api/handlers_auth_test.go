@@ -24,7 +24,7 @@ func newAuthTestRouter(t *testing.T) (http.Handler, *database.Repository) {
 	repo := newListTestRepo(t)
 	webhooks := webhook.NewDispatcher(t.Context(), repo)
 	m := modem.NewMockModem()
-	return NewRouter(repo, m, outbox.New(repo, m, webhooks, 0), &config.Config{JWTSecret: testJWTSecret}), repo
+	return NewRouter(repo, m, outbox.New(repo, m, webhooks, 0), &config.Config{JWTSecret: testJWTSecret}, nil), repo
 }
 
 func createTestUser(t *testing.T, repo *database.Repository, username, password string, isAdmin, mustChange bool) *models.User {

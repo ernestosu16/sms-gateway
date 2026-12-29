@@ -227,3 +227,34 @@ func TestRestoreRejectsCorruptDatabase(t *testing.T) {
 		t.Errorf("files left behind: %v", entries)
 	}
 }
+
+func TestApplyPutsFilesBackWhenItFails(t *testing.T) {
+	dir := t.TempDir()
+	archive := makeBackup(t, CreateOptions{
+		DB: newDB(t, filepath.Join(dir, "src.db"), "restored"), DBDriver: "sqlite", GeneratedConfig: []byte("A=1\n"),
+	})
+
+	dbPath := filepath.Join(dir, "live", "sms-gateway.db")
+	if err := os.Mkdir(filepath.Dir(dbPath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	newDB(t, dbPath, "current").Close()
+
+	// The config cannot be written because its directory is a file.
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Restore(bytes.NewReader(archive), RestoreOptions{
+		DBPath: dbPath, ConfigFile: filepath.Join(blocker, "sms-gateway.conf"), Force: true,
+	})
+	if err == nil {
+		t.Fatal("Restore() succeeded, want an error")
+	}
+	if got := readNotes(t, dbPath); len(got) != 1 || got[0] != "current" {
+		t.Errorf("database holds %v, want the one from before the restore", got)
+	}
+	if files, _ := os.ReadDir(filepath.Dir(dbPath)); len(files) != 1 {
+		t.Errorf("left behind %v", files)
+	}
+}

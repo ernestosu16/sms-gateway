@@ -12,6 +12,7 @@ import PreferencesMenu from '@/components/PreferencesMenu';
 import {
   ContactIcon,
   DashboardIcon,
+  DatabaseIcon,
   KeyIcon,
   LoadingState,
   LogoutIcon,
@@ -44,6 +45,7 @@ const navSections: {
       { to: '/webhooks', label: 'nav.webhooks', Icon: WebhookIcon },
       { to: '/users', label: 'nav.users', Icon: UsersIcon },
       { to: '/modem', label: 'nav.modem', Icon: SignalIcon },
+      { to: '/backup', label: 'nav.backup', Icon: DatabaseIcon },
     ],
   },
 ];

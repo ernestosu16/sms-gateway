@@ -29,6 +29,26 @@ type Config struct {
 	// QueueMaxAge is how long an outbound SMS waits in the queue for an
 	// unavailable modem before it is marked failed. Zero waits forever.
 	QueueMaxAge time.Duration `mapstructure:"queue_max_age"`
+	// ConfigFile is the path the config file is read from, if it exists.
+	ConfigFile string `mapstructure:"config_file"`
+}
+
+// EnvFile renders the settings in effect as a config file, so a gateway
+// configured only through flags or environment variables can be backed up.
+func (c *Config) EnvFile() []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, "DB_DRIVER=%s\n", c.DBDriver)
+	fmt.Fprintf(&b, "DB_DSN=%s\n", c.DBDSN)
+	fmt.Fprintf(&b, "DEVICE_PATH=%s\n", c.DevicePath)
+	fmt.Fprintf(&b, "BAUD_RATE=%d\n", c.BaudRate)
+	fmt.Fprintf(&b, "HOST=%s\n", c.Host)
+	fmt.Fprintf(&b, "PORT=%d\n", c.Port)
+	fmt.Fprintf(&b, "JWT_SECRET=%s\n", c.JWTSecret)
+	fmt.Fprintf(&b, "QUEUE_MAX_AGE=%s\n", c.QueueMaxAge)
+	if c.DevMode {
+		b.WriteString("DEV_MODE=true\n")
+	}
+	return []byte(b.String())
 }
 
 // Load reads configuration from the global viper instance (which has CLI flags bound)
