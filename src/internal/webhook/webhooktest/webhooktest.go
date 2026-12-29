@@ -3,6 +3,7 @@
 package webhooktest
 
 import (
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,12 +28,28 @@ func NewRepository(t testing.TB) *database.Repository {
 	if err != nil {
 		t.Fatalf("opening test db: %v", err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { closeAndWait(t, db) })
 
 	if err := database.RunMigrations(db, "sqlite", smsgateway.MigrationsFS); err != nil {
 		t.Fatalf("running migrations: %v", err)
 	}
 	return database.NewRepository(db)
+}
+
+// closeAndWait closes db and waits for the connections still in use. Close
+// does not wait for them, and a delivery still reading the database on another
+// goroutine would leave files behind while the test removes its directory.
+func closeAndWait(t testing.TB, db *sql.DB) {
+	t.Helper()
+	db.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for db.Stats().OpenConnections > 0 {
+		if time.Now().After(deadline) {
+			t.Errorf("%d database connections still open after the test", db.Stats().OpenConnections)
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // Delivery is one request received by a Receiver.
