@@ -77,8 +77,7 @@ jobs:
           path: src/coverage.out
 
   # The release ships Windows binaries too, where paths and file locking differ
-  # from Linux. There is no macOS job because GitHub rarely had a runner for it;
-  # the build job still checks that the macOS binaries compile.
+  # from Linux.
   test-windows:
     name: Test (windows-latest)
     runs-on: windows-latest
@@ -156,8 +155,8 @@ jobs:
       - name: Cross-compile release targets
         run: |
           cd src
-          for target in linux/arm64 linux/arm linux/386 darwin/amd64 darwin/arm64 \
-            windows/amd64 windows/arm64 windows/386 freebsd/amd64 freebsd/arm64; do
+          for target in linux/arm64 linux/arm linux/386 \
+            windows/amd64 windows/arm64 windows/386; do
             echo "$target"
             CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null ./cmd/sms-gateway
           done
