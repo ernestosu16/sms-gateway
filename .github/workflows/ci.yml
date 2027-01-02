@@ -1,10 +1,16 @@
 name: CI
 
+# Not run again on main: merging a pull request would repeat what it already
+# passed. Start it by hand to check commits pushed straight to main.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+# A new push to a pull request replaces the run of the previous one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

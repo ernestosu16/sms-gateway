@@ -2,7 +2,7 @@
 
 # SMS Gateway
 
-[![CI](https://github.com/ernestosu16/sms-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ernestosu16/sms-gateway/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://github.com/ernestosu16/sms-gateway/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/ernestosu16/sms-gateway/actions/workflows/ci.yml?query=event%3Apull_request)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
 [English](README.md) | **Español**
