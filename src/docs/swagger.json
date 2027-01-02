@@ -2003,6 +2003,100 @@
                 }
             }
         },
+        "/api/v1/updates": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Compares the running version with the newest GitHub release and reports the progress of an installation. GitHub's answer is cached for an hour. Admin only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Updates"
+                ],
+                "summary": "Check for updates",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Ask GitHub now instead of using the cached answer",
+                        "name": "refresh",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/update.Status"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/updates/install": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Downloads and verifies the newest release in the background, backs up a SQLite database, replaces the binary and restarts the server. Poll GET /api/v1/updates for the outcome. Only Linux installations outside containers can update themselves. Admin only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Updates"
+                ],
+                "summary": "Install the newest release",
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/models.UpdateResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users": {
             "get": {
                 "security": [
@@ -3009,6 +3103,15 @@
                 }
             }
         },
+        "models.UpdateResponse": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "description": "Version is the release being installed.",
+                    "type": "string"
+                }
+            }
+        },
         "models.User": {
             "type": "object",
             "properties": {
@@ -3207,6 +3310,81 @@
                 "RiskDangerous",
                 "RiskUnknown"
             ]
+        },
+        "update.Blocker": {
+            "type": "string",
+            "enum": [
+                "",
+                "docker",
+                "platform",
+                "dev_build",
+                "read_only"
+            ],
+            "x-enum-comments": {
+                "BlockerDevBuild": "not a release, so it must not be overwritten",
+                "BlockerDocker": "the image is what has to be updated",
+                "BlockerPlatform": "only Linux can replace and relaunch itself",
+                "BlockerReadOnly": "the service user cannot write next to the binary"
+            },
+            "x-enum-descriptions": [
+                "",
+                "the image is what has to be updated",
+                "only Linux can replace and relaunch itself",
+                "not a release, so it must not be overwritten",
+                "the service user cannot write next to the binary"
+            ],
+            "x-enum-varnames": [
+                "BlockerNone",
+                "BlockerDocker",
+                "BlockerPlatform",
+                "BlockerDevBuild",
+                "BlockerReadOnly"
+            ]
+        },
+        "update.Status": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "blocker": {
+                    "description": "Blocker is empty when the update can be installed from here.",
+                    "enum": [
+                        "docker",
+                        "platform",
+                        "dev_build",
+                        "read_only"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/update.Blocker"
+                        }
+                    ]
+                },
+                "check_failed": {
+                    "type": "boolean"
+                },
+                "current_version": {
+                    "type": "string"
+                },
+                "install_failed": {
+                    "description": "InstallFailed reports that the last installation failed; the log says why.",
+                    "type": "boolean"
+                },
+                "installing": {
+                    "type": "boolean"
+                },
+                "latest_version": {
+                    "description": "LatestVersion is empty when no release could be read.",
+                    "type": "string"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "release_url": {
+                    "type": "string"
+                }
+            }
         }
     },
     "securityDefinitions": {

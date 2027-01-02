@@ -42,6 +42,7 @@ import (
 	"github.com/mattboston/sms-gateway/internal/models"
 	"github.com/mattboston/sms-gateway/internal/modem"
 	"github.com/mattboston/sms-gateway/internal/outbox"
+	"github.com/mattboston/sms-gateway/internal/update"
 	"github.com/mattboston/sms-gateway/internal/webhook"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -106,10 +107,24 @@ func serveCmd() *cobra.Command {
 			signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 			defer signal.Stop(stop)
 
+			// Resolved now: after an update Linux reports the replaced file.
+			exe, err := update.Executable()
+			if err != nil {
+				return fmt.Errorf("locating the binary: %w", err)
+			}
+
 			for {
-				restart, err := serve(stop)
-				if err != nil || !restart {
+				next, err := serve(stop)
+				if err != nil || next == exit {
 					return err
+				}
+				if next == relaunch {
+					select {
+					case <-stop:
+						return nil
+					default:
+						return relaunchSelf(exe)
+					}
 				}
 				log.Println("Restarting...")
 			}
@@ -123,37 +138,46 @@ const (
 	outboxStopTimeout = 2 * time.Minute
 )
 
-// serve runs the gateway until a signal arrives on stop or a backup is
-// restored. It reports whether it should be run again, which is how a restore
-// takes effect: everything is reopened on the new database without depending
-// on systemd or Docker to restart the process.
-func serve(stop <-chan os.Signal) (restart bool, err error) {
+// afterServe is what follows once serve returns.
+type afterServe int
+
+const (
+	exit     afterServe = iota
+	restart             // run serve again in this process
+	relaunch            // replace this process with the binary now on disk
+)
+
+// serve runs the gateway until a signal arrives on stop, a backup is restored
+// or an update is installed, and returns what to do next. The process restarts
+// itself, without depending on systemd or Docker: after a restore everything is
+// reopened on the new database, and after an update the new binary takes over.
+func serve(stop <-chan os.Signal) (next afterServe, err error) {
 	cfg, err := config.Load()
 	if err != nil {
-		return false, fmt.Errorf("loading config: %w", err)
+		return exit, fmt.Errorf("loading config: %w", err)
 	}
 	if err := cfg.RequireJWTSecret(); err != nil {
-		return false, fmt.Errorf("loading config: %w", err)
+		return exit, fmt.Errorf("loading config: %w", err)
 	}
 
 	// Open database.
 	db, err := database.New(cfg.DBDriver, cfg.DBDSN)
 	if err != nil {
-		return false, fmt.Errorf("opening database: %w", err)
+		return exit, fmt.Errorf("opening database: %w", err)
 	}
 	defer db.Close()
 
 	// Auto-run migrations.
 	log.Println("Running database migrations...")
 	if err := database.RunMigrations(db, cfg.DBDriver, smsgateway.MigrationsFS); err != nil {
-		return false, fmt.Errorf("running migrations: %w", err)
+		return exit, fmt.Errorf("running migrations: %w", err)
 	}
 
 	repo := database.NewRepository(db)
 
 	hashed, err := repo.HashLegacyAPIKeys()
 	if err != nil {
-		return false, fmt.Errorf("hashing stored API keys: %w", err)
+		return exit, fmt.Errorf("hashing stored API keys: %w", err)
 	}
 	if hashed > 0 {
 		log.Printf("Replaced %d plaintext API keys with their hashes", hashed)
@@ -161,7 +185,7 @@ func serve(stop <-chan os.Signal) (restart bool, err error) {
 
 	password, err := prepareAdmin(repo)
 	if err != nil {
-		return false, fmt.Errorf("preparing admin user: %w", err)
+		return exit, fmt.Errorf("preparing admin user: %w", err)
 	}
 	if password != "" {
 		log.Printf("Admin login: username admin, password %s", password)
@@ -175,7 +199,7 @@ func serve(stop <-chan os.Signal) (restart bool, err error) {
 		m = modem.NewMockModem()
 	} else {
 		if cfg.DevicePath == "" {
-			return false, fmt.Errorf("device-path is required when not in dev mode")
+			return exit, fmt.Errorf("device-path is required when not in dev mode")
 		}
 		// Starts even when the modem is unplugged; it connects once the device appears.
 		m = modem.NewReconnectingSerialModem(cfg.DevicePath, cfg.BaudRate)
@@ -201,7 +225,8 @@ func serve(stop <-chan os.Signal) (restart bool, err error) {
 
 	// Build router.
 	restores := make(chan *backup.Staged, 1)
-	router := api.NewRouter(repo, m, ob, cfg, restores)
+	updater := update.New(ctx, buildinfo.Version, func() error { return backupBeforeUpdate(db, cfg) })
+	router := api.NewRouter(repo, m, ob, cfg, restores, updater)
 
 	// Start HTTP server.
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
@@ -221,42 +246,60 @@ func serve(stop <-chan os.Signal) (restart bool, err error) {
 	}()
 
 	var staged *backup.Staged
+	updated := false
 	select {
 	case <-stop:
 		log.Println("Shutting down...")
 	case staged = <-restores:
 		defer staged.Discard()
 		log.Println("Restoring a backup; the server will restart...")
+	case <-updater.Ready():
+		updated = true
+		log.Println("Restarting into the new version...")
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer shutdownCancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		if staged == nil {
-			return false, fmt.Errorf("server shutdown: %w", err)
+		if staged == nil && !updated {
+			return exit, fmt.Errorf("server shutdown: %w", err)
 		}
 		log.Printf("Closing requests still open: %v", err)
 		srv.Close()
 	}
-	if staged == nil {
+	if staged == nil && !updated {
 		log.Println("Server stopped")
-		return false, nil
+		return exit, nil
 	}
 
-	// Stop using the database before replacing it. The queue may be in the
-	// middle of a send, whose outcome CarryOver needs to see.
+	// Stop using the database before replacing it or the process. The queue may
+	// be in the middle of a send, whose outcome has to be recorded.
 	cancel()
 	select {
 	case <-outboxDone:
 	case <-time.After(outboxStopTimeout):
+		if updated {
+			log.Println("An SMS is still being sent; restarting without its outcome.")
+			return relaunch, nil
+		}
 		log.Println("Restore abandoned: an SMS is still being sent. Restarting with the current database.")
-		return true, nil
+		return restart, nil
+	}
+	if updated {
+		return relaunch, nil
 	}
 	if err := applyRestore(db, staged, database.SQLitePath(cfg.DBDSN)); err != nil {
 		log.Printf("Restore failed, restarting with the current database: %v", err)
 	}
-	return true, nil
+	return restart, nil
+}
+
+// relaunchSelf replaces the process with the binary now at exe. It keeps the
+// PID, so systemd sees the same service running. It only returns on failure.
+func relaunchSelf(exe string) error {
+	err := syscall.Exec(exe, os.Args, os.Environ()) //nolint:gosec // our own binary and arguments
+	return fmt.Errorf("starting the new version: %w", err)
 }
 
 // applyRestore replaces the live SQLite database, which it closes, with the

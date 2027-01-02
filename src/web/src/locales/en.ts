@@ -56,6 +56,7 @@ const en = {
   'nav.users': 'Users',
   'nav.modem': 'Modem',
   'nav.backup': 'Backup',
+  'nav.updates': 'Updates',
   'nav.modemTest': 'Modem Test',
   'nav.modemSetup': 'Modem Setup',
   'nav.sendPolicy': 'Send Countries',
@@ -339,6 +340,36 @@ const en = {
   'backup.noAnswer': 'The server has not come back yet. Check its log.',
   'backup.proxyLimit':
     'The proxy in front of the gateway does not accept a file this large. Raise its upload limit or restore from the command line.',
+
+  // Updates
+  'updates.description': 'Keep the gateway on the newest release published on GitHub.',
+  'updates.checking': 'Checking for updates…',
+  'updates.check': 'Check for updates',
+  'updates.new': 'New',
+  'updates.versionTitle': 'Installed version',
+  'updates.availableTitle': 'Version {version} is available',
+  'updates.current': 'Installed version',
+  'updates.latest': 'Newest release',
+  'updates.releaseNotes': 'See what changed',
+  'updates.upToDate': 'You have the newest version.',
+  'updates.checkFailed':
+    'Could not reach GitHub to check for updates. Check the server’s internet connection.',
+  'updates.install': 'Update now',
+  'updates.confirmTitle': 'Update to version {version}?',
+  'updates.confirmBody':
+    'The gateway downloads and verifies the new version, then restarts. It stops answering for a few seconds; queued messages are kept. With PostgreSQL, back up the database first.',
+  'updates.installing':
+    'Installing the update. The gateway will restart and this page will reload by itself.',
+  'updates.installFailed':
+    'The update could not be installed and the previous version is still running. Check the server log.',
+  'updates.noAnswer': 'The server does not answer yet. Check its log.',
+  'updates.manualDocker':
+    'In Docker the image is updated, not the program inside the container. Run this on the server, in the folder with docker-compose.yml:',
+  'updates.manualReadOnly':
+    'The gateway has no permission to replace its own program. Run this on the server:',
+  'updates.manualPlatform':
+    'On this system the update is manual: stop the gateway, replace the program with the one from the release and start it again.',
+  'updates.manualDevBuild': 'This is a development build, so it is not updated from here.',
 
   // Webhooks
   'webhooks.event.received': 'Message received',
@@ -718,6 +749,10 @@ const en = {
     'The backup comes from a newer version. Update SMS Gateway before restoring it.',
   'apiError.backup_without_admin': 'The backup has no administrator account.',
   'apiError.restore_in_progress': 'Another restore is already in progress.',
+  'apiError.update_not_supported': 'This installation cannot update itself.',
+  'apiError.update_in_progress': 'An update is already in progress.',
+  'apiError.update_not_available': 'There is no newer version.',
+  'apiError.update_check_failed': 'Could not reach GitHub to check for updates.',
 } as const;
 
 export type MessageKey = keyof typeof en;

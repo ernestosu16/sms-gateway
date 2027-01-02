@@ -55,6 +55,7 @@ const es: Record<MessageKey, string> = {
   'nav.users': 'Usuarios',
   'nav.modem': 'Módem',
   'nav.backup': 'Respaldo',
+  'nav.updates': 'Actualizaciones',
   'nav.modemTest': 'Prueba de módem',
   'nav.modemSetup': 'Configuración del módem',
   'nav.sendPolicy': 'Países de envío',
@@ -338,6 +339,37 @@ const es: Record<MessageKey, string> = {
   'backup.noAnswer': 'El servidor todavía no responde. Revisa su log.',
   'backup.proxyLimit':
     'El proxy situado delante del gateway no acepta un archivo tan grande. Aumenta su límite de subida o restaura desde la línea de comandos.',
+
+  // Updates
+  'updates.description': 'Mantén el gateway en la última versión publicada en GitHub.',
+  'updates.checking': 'Buscando actualizaciones…',
+  'updates.check': 'Buscar actualizaciones',
+  'updates.new': 'Nueva',
+  'updates.versionTitle': 'Versión instalada',
+  'updates.availableTitle': 'La versión {version} está disponible',
+  'updates.current': 'Versión instalada',
+  'updates.latest': 'Última versión publicada',
+  'updates.releaseNotes': 'Ver los cambios',
+  'updates.upToDate': 'Tienes la última versión.',
+  'updates.checkFailed':
+    'No se pudo consultar GitHub para buscar actualizaciones. Revisa la conexión a internet del servidor.',
+  'updates.install': 'Actualizar ahora',
+  'updates.confirmTitle': '¿Actualizar a la versión {version}?',
+  'updates.confirmBody':
+    'El gateway descarga y verifica la versión nueva y después se reinicia. Deja de responder unos segundos; los mensajes en cola se conservan. Con PostgreSQL, respalda antes la base de datos.',
+  'updates.installing':
+    'Instalando la actualización. El gateway se reiniciará y esta página se recargará sola.',
+  'updates.installFailed':
+    'No se pudo instalar la actualización y sigue funcionando la versión anterior. Revisa el log del servidor.',
+  'updates.noAnswer': 'El servidor todavía no responde. Revisa su log.',
+  'updates.manualDocker':
+    'En Docker se actualiza la imagen, no el programa dentro del contenedor. Ejecuta esto en el servidor, en la carpeta de docker-compose.yml:',
+  'updates.manualReadOnly':
+    'El gateway no tiene permiso para reemplazar su propio programa. Ejecuta esto en el servidor:',
+  'updates.manualPlatform':
+    'En este sistema la actualización es manual: detén el gateway, reemplaza el programa por el de la versión nueva y vuelve a iniciarlo.',
+  'updates.manualDevBuild':
+    'Esta es una compilación de desarrollo, así que no se actualiza desde aquí.',
 
   // Webhooks
   'webhooks.event.received': 'Mensaje recibido',
@@ -724,6 +756,10 @@ const es: Record<MessageKey, string> = {
     'El respaldo procede de una versión más reciente. Actualiza SMS Gateway antes de restaurarlo.',
   'apiError.backup_without_admin': 'El respaldo no tiene ninguna cuenta de administrador.',
   'apiError.restore_in_progress': 'Ya hay otra restauración en curso.',
+  'apiError.update_not_supported': 'Esta instalación no puede actualizarse sola.',
+  'apiError.update_in_progress': 'Ya hay una actualización en curso.',
+  'apiError.update_not_available': 'No hay ninguna versión más reciente.',
+  'apiError.update_check_failed': 'No se pudo consultar GitHub para buscar actualizaciones.',
 };
 
 export default es;

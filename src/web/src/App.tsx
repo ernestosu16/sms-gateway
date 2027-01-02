@@ -9,6 +9,7 @@ import APIKeys from '@/pages/APIKeys';
 import Webhooks from '@/pages/Webhooks';
 import Users from '@/pages/Users';
 import Backup from '@/pages/Backup';
+import Updates from '@/pages/Updates';
 import ModemTest from '@/pages/ModemTest';
 import ModemSetup from '@/pages/ModemSetup';
 import Modem from '@/pages/Modem';
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="/webhooks" element={<Webhooks />} />
         <Route path="/users" element={<Users />} />
         <Route path="/backup" element={<Backup />} />
+        <Route path="/updates" element={<Updates />} />
         <Route path="/modem" element={<Modem />}>
           <Route index element={<ModemTest />} />
           <Route path="setup" element={<ModemSetup />} />
