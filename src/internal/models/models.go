@@ -437,3 +437,9 @@ type RestoreResponse struct {
 	Message         string    `json:"message"`
 	BackupCreatedAt time.Time `json:"backup_created_at"`
 }
+
+// UpdateResponse is returned when the installation of a release has started.
+type UpdateResponse struct {
+	// Version is the release being installed.
+	Version string `json:"version"`
+}

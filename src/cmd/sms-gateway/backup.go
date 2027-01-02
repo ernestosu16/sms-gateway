@@ -1,9 +1,11 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -108,6 +110,30 @@ func createBackupFile(path string, opts backup.CreateOptions) (*backup.Manifest,
 		return nil, fmt.Errorf("writing archive: %w", err)
 	}
 	return m, nil
+}
+
+// preUpdateBackupName is overwritten by each update, pairing it with the
+// .previous binary it can be restored with.
+const preUpdateBackupName = "sms-gateway.pre-update.tar.gz"
+
+// backupBeforeUpdate saves the database next to it before a new version
+// migrates it. PostgreSQL is backed up with pg_dump, outside the gateway.
+func backupBeforeUpdate(db *sql.DB, cfg *config.Config) error {
+	if cfg.DBDriver != "sqlite" {
+		return nil
+	}
+	path := filepath.Join(filepath.Dir(database.SQLitePath(cfg.DBDSN)), preUpdateBackupName)
+	if _, err := createBackupFile(path, backup.CreateOptions{
+		DB:              db,
+		DBDriver:        cfg.DBDriver,
+		ConfigFile:      cfg.ConfigFile,
+		GeneratedConfig: cfg.EnvFile(),
+		AppVersion:      buildinfo.String(),
+	}); err != nil {
+		return err
+	}
+	log.Printf("update: saved the database to %s", path)
+	return nil
 }
 
 func printBackupSummary(w io.Writer, dest string, m *backup.Manifest) {

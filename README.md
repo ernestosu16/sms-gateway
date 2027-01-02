@@ -26,6 +26,7 @@ A self-hosted SMS gateway that provides a WebUI and REST API for sending and rec
 - [Configuration](#configuration)
 - [CLI Commands](#cli-commands)
 - [Backup and migration](#backup-and-migration)
+- [Updates](#updates)
 - [API](#api)
 - [Webhooks](#webhooks)
 - [Development](#development)
@@ -93,6 +94,7 @@ off a runbook.
 - Signed webhooks for real-time notifications on received, sent and failed messages
 - User management with admin roles; admins can delete non-admin users (admin accounts are protected)
 - **Backup** page to download a copy of the data and restore it from the browser (SQLite)
+- **Updates** page that detects new releases on GitHub and installs them with one click (Linux service)
 - **Modem** page with three tabs: **Modem Test**, **Modem Setup** (carrier profiles whose AT commands prepare a SIM) and **Send Countries** (which countries outbound SMS may go to)
 - **Modem Test** tab with modem status, signal strength and an **AT console**: autocomplete, a built-in AT command reference (V.250, 3GPP TS 27.007/27.005), plain-language decoding of responses, quick commands, a persistent terminal-style log, and confirmation for risky commands
 - Login throttling and a forced password change for the generated admin account
@@ -373,6 +375,7 @@ Open the WebUI at `http://localhost:5174` and sign in with an admin account. The
 | **Users** | Admin only. Create users, grant admin rights and delete non-admin users. |
 | **Modem** | Admin only, except the status cards. Tabs for **Modem Test** (status, signal and the AT console), **Modem Setup** (carrier profiles) and **Send Countries** (allowed destination countries). |
 | **Backup** | Admin only. Download a backup of the data and restore one. See [Backup and migration](#backup-and-migration). |
+| **Updates** | Admin only. Check for a new release and install it. See [Updates](#updates). |
 
 Tips:
 
@@ -481,6 +484,23 @@ sms-gateway apikey revoke --id <uuid>
 sms-gateway backup [-o FILE|-]
 sms-gateway restore [--force] [--skip-config] FILE|-
 ```
+
+## Updates
+
+The gateway looks for new releases on GitHub and shows a **New** badge next to **Updates** in the menu. Nothing is installed until an admin presses **Update now**.
+
+On Linux installs made with `install.sh`, the gateway then downloads the release, verifies its checksum, backs up the SQLite database, replaces its binary and restarts. If anything fails before the restart, the current version keeps running and the log says why.
+
+To go back to the previous version, use the files the update leaves in `/opt/sms-gateway`. Messages received after the update are lost:
+
+```bash
+sudo systemctl stop sms-gateway
+sudo -u sms-gateway cp /opt/sms-gateway/sms-gateway.previous /opt/sms-gateway/sms-gateway
+sudo -u sms-gateway /opt/sms-gateway/sms-gateway restore --force /opt/sms-gateway/sms-gateway.pre-update.tar.gz
+sudo systemctl start sms-gateway
+```
+
+With PostgreSQL, back up the database with `pg_dump` before updating. With Docker and on Windows the page only reports the new version; with Docker, run `docker compose pull && docker compose up -d`.
 
 ## Backup and migration
 
@@ -600,6 +620,8 @@ The response is `200` with `status` `sent`, or `failed` when the modem rejects t
 | DELETE | `/api/v1/webhooks/{id}` | JWT + Admin | Delete webhook |
 | POST | `/api/v1/backup` | JWT + Admin | Download a backup (`{"password": "..."}`) |
 | POST | `/api/v1/backup/restore` | JWT + Admin | Restore a backup (`multipart/form-data`: `password`, then `file`) |
+| GET | `/api/v1/updates` | JWT + Admin | Running version, newest release and installation state (`?refresh=true` skips the cache) |
+| POST | `/api/v1/updates/install` | JWT + Admin | Install the newest release and restart |
 
 Notes:
 

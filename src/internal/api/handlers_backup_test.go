@@ -46,7 +46,7 @@ func newBackupFixture(t *testing.T, driver string) *backupFixture {
 	m := modem.NewMockModem()
 	restores := make(chan *backup.Staged, 1)
 	cfg := &config.Config{JWTSecret: testJWTSecret, DBDriver: driver, DBDSN: path}
-	h := NewRouter(repo, m, outbox.New(repo, m, webhook.NewDispatcher(t.Context(), repo), 0), cfg, restores)
+	h := NewRouter(repo, m, outbox.New(repo, m, webhook.NewDispatcher(t.Context(), repo), 0), cfg, restores, nil)
 	createTestUser(t, repo, "root", backupTestPassword, true, false)
 	createTestUser(t, repo, "regular", backupTestPassword, false, false)
 	return &backupFixture{h: h, repo: repo, restores: restores, dir: dir, token: loginToken(t, h, "root", backupTestPassword)}

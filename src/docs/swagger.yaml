@@ -418,6 +418,12 @@ definitions:
       status:
         $ref: '#/definitions/models.MessageStatus'
     type: object
+  models.UpdateResponse:
+    properties:
+      version:
+        description: Version is the release being installed.
+        type: string
+    type: object
   models.User:
     properties:
       created_at:
@@ -559,6 +565,62 @@ definitions:
     - RiskConfig
     - RiskDangerous
     - RiskUnknown
+  update.Blocker:
+    enum:
+    - ""
+    - docker
+    - platform
+    - dev_build
+    - read_only
+    type: string
+    x-enum-comments:
+      BlockerDevBuild: not a release, so it must not be overwritten
+      BlockerDocker: the image is what has to be updated
+      BlockerPlatform: only Linux can replace and relaunch itself
+      BlockerReadOnly: the service user cannot write next to the binary
+    x-enum-descriptions:
+    - ""
+    - the image is what has to be updated
+    - only Linux can replace and relaunch itself
+    - not a release, so it must not be overwritten
+    - the service user cannot write next to the binary
+    x-enum-varnames:
+    - BlockerNone
+    - BlockerDocker
+    - BlockerPlatform
+    - BlockerDevBuild
+    - BlockerReadOnly
+  update.Status:
+    properties:
+      available:
+        type: boolean
+      blocker:
+        allOf:
+        - $ref: '#/definitions/update.Blocker'
+        description: Blocker is empty when the update can be installed from here.
+        enum:
+        - docker
+        - platform
+        - dev_build
+        - read_only
+      check_failed:
+        type: boolean
+      current_version:
+        type: string
+      install_failed:
+        description: InstallFailed reports that the last installation failed; the
+          log says why.
+        type: boolean
+      installing:
+        type: boolean
+      latest_version:
+        description: LatestVersion is empty when no release could be read.
+        type: string
+      published_at:
+        type: string
+      release_url:
+        type: string
+    type: object
 host: localhost:5174
 info:
   contact: {}
@@ -1869,6 +1931,70 @@ paths:
       summary: Get message statistics
       tags:
       - SMS
+  /api/v1/updates:
+    get:
+      description: Compares the running version with the newest GitHub release and
+        reports the progress of an installation. GitHub's answer is cached for an
+        hour. Admin only.
+      parameters:
+      - description: Ask GitHub now instead of using the cached answer
+        in: query
+        name: refresh
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/update.Status'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Check for updates
+      tags:
+      - Updates
+  /api/v1/updates/install:
+    post:
+      description: Downloads and verifies the newest release in the background, backs
+        up a SQLite database, replaces the binary and restarts the server. Poll GET
+        /api/v1/updates for the outcome. Only Linux installations outside containers
+        can update themselves. Admin only.
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/models.UpdateResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Install the newest release
+      tags:
+      - Updates
   /api/v1/users:
     get:
       description: Returns user accounts, newest first. Requires admin privileges.

@@ -198,7 +198,7 @@ func TestWebhookRoutes_RequireAdmin(t *testing.T) {
 	repo := newListTestRepo(t)
 	cfg := &config.Config{JWTSecret: "test-secret"}
 	m := modem.NewMockModem()
-	router := NewRouter(repo, m, outbox.New(repo, m, webhook.NewDispatcher(context.Background(), repo), 0), cfg, nil)
+	router := NewRouter(repo, m, outbox.New(repo, m, webhook.NewDispatcher(context.Background(), repo), 0), cfg, nil, nil)
 
 	tests := []struct {
 		name    string

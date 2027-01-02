@@ -21,6 +21,8 @@ export default [
         document: 'readonly',
         localStorage: 'readonly',
         sessionStorage: 'readonly',
+        AbortController: 'readonly',
+        AbortSignal: 'readonly',
         Blob: 'readonly',
         File: 'readonly',
         FormData: 'readonly',

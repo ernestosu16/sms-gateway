@@ -28,6 +28,7 @@ Una pasarela de SMS autoalojada que ofrece una interfaz web y una API REST para 
 - [Configuración](#configuración)
 - [Comandos de la CLI](#comandos-de-la-cli)
 - [Respaldo y migración](#respaldo-y-migración)
+- [Actualizaciones](#actualizaciones)
 - [API](#api)
 - [Webhooks](#webhooks)
 - [Desarrollo](#desarrollo)
@@ -97,6 +98,7 @@ lanzar un procedimiento.
 - Webhooks firmados con notificaciones en tiempo real de mensajes recibidos, enviados y fallidos
 - Gestión de usuarios con rol de administrador; los administradores pueden eliminar usuarios no administradores (las cuentas de administrador están protegidas)
 - Página **Respaldo** para descargar una copia de los datos y restaurarla sin salir del navegador (SQLite)
+- Página **Actualizaciones** que detecta versiones nuevas en GitHub y las instala con un clic (servicio en Linux)
 - Página **Módem** con tres pestañas: **Prueba de módem**, **Configuración del módem** (perfiles de proveedor cuyos comandos AT preparan una SIM) y **Países de envío** (a qué países se pueden enviar SMS)
 - Pestaña **Prueba de módem** con estado del módem, intensidad de señal y una **consola AT**: autocompletado, referencia integrada de comandos AT (V.250, 3GPP TS 27.007/27.005), interpretación de respuestas en lenguaje sencillo, comandos rápidos, registro persistente estilo terminal y confirmación para comandos peligrosos
 - Limitación de intentos de inicio de sesión y cambio obligatorio de la contraseña generada para `admin`
@@ -377,6 +379,7 @@ Abre la interfaz en `http://localhost:5174` e inicia sesión con una cuenta de a
 | **Usuarios** | Solo administradores. Crea usuarios, concede permisos de administrador y elimina usuarios no administradores. |
 | **Módem** | Solo administradores, salvo las tarjetas de estado. Pestañas **Prueba de módem** (estado, señal y consola AT), **Configuración del módem** (perfiles de proveedor) y **Países de envío** (países de destino permitidos). |
 | **Respaldo** | Solo administradores. Descarga un respaldo de los datos y restaura uno. Consulta [Respaldo y migración](#respaldo-y-migración). |
+| **Actualizaciones** | Solo administradores. Busca una versión nueva e instálala. Consulta [Actualizaciones](#actualizaciones). |
 
 Consejos:
 
@@ -485,6 +488,23 @@ sms-gateway apikey revoke --id <uuid>
 sms-gateway backup [-o ARCHIVO|-]
 sms-gateway restore [--force] [--skip-config] ARCHIVO|-
 ```
+
+## Actualizaciones
+
+El gateway busca versiones nuevas en GitHub y muestra la etiqueta **Nueva** junto a **Actualizaciones** en el menú. No se instala nada hasta que un administrador pulsa **Actualizar ahora**.
+
+En las instalaciones de Linux hechas con `install.sh`, el gateway descarga la versión, verifica su checksum, respalda la base de datos SQLite, reemplaza su binario y se reinicia. Si algo falla antes del reinicio, sigue funcionando la versión actual y el log indica el motivo.
+
+Para volver a la versión anterior, usa los archivos que la actualización deja en `/opt/sms-gateway`. Los mensajes recibidos después de actualizar se pierden:
+
+```bash
+sudo systemctl stop sms-gateway
+sudo -u sms-gateway cp /opt/sms-gateway/sms-gateway.previous /opt/sms-gateway/sms-gateway
+sudo -u sms-gateway /opt/sms-gateway/sms-gateway restore --force /opt/sms-gateway/sms-gateway.pre-update.tar.gz
+sudo systemctl start sms-gateway
+```
+
+Con PostgreSQL, respalda la base de datos con `pg_dump` antes de actualizar. Con Docker y en Windows la página solo avisa de la versión nueva; con Docker, ejecuta `docker compose pull && docker compose up -d`.
 
 ## Respaldo y migración
 
@@ -604,6 +624,8 @@ La respuesta es `200` con `status` `sent`, o `failed` si el módem rechaza el me
 | DELETE | `/api/v1/webhooks/{id}` | JWT + admin | Eliminar webhook |
 | POST | `/api/v1/backup` | JWT + admin | Descargar un respaldo (`{"password": "..."}`) |
 | POST | `/api/v1/backup/restore` | JWT + admin | Restaurar un respaldo (`multipart/form-data`: `password` y después `file`) |
+| GET | `/api/v1/updates` | JWT + admin | Versión en uso, última versión publicada y estado de la instalación (`?refresh=true` omite la caché) |
+| POST | `/api/v1/updates/install` | JWT + admin | Instalar la última versión y reiniciar |
 
 Notas:
 

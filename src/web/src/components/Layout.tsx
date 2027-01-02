@@ -7,12 +7,14 @@ import { useI18n } from '@/lib/i18n';
 import { formatNumber } from '@/lib/format';
 import type { MessageKey } from '@/locales/en';
 import { useMessageStats } from '@/lib/messageActivity';
+import { useUpdateAvailable } from '@/lib/updates';
 import { useResizablePanel } from '@/lib/useResizablePanel';
 import PreferencesMenu from '@/components/PreferencesMenu';
 import {
   ContactIcon,
   DashboardIcon,
   DatabaseIcon,
+  DownloadIcon,
   KeyIcon,
   LoadingState,
   LogoutIcon,
@@ -46,6 +48,7 @@ const navSections: {
       { to: '/users', label: 'nav.users', Icon: UsersIcon },
       { to: '/modem', label: 'nav.modem', Icon: SignalIcon },
       { to: '/backup', label: 'nav.backup', Icon: DatabaseIcon },
+      { to: '/updates', label: 'nav.updates', Icon: DownloadIcon },
     ],
   },
 ];
@@ -93,6 +96,7 @@ export default function Layout() {
   });
   const unread = useMessageStats()?.unread ?? 0;
   const build = useBuildInfo();
+  const updateAvailable = useUpdateAvailable(user?.is_admin ?? false);
   // The chat manages its own scrolling panes, so it fills the main area edge to
   // edge instead of sitting in the padded, scrolling page container.
   const fullBleed = pathname.startsWith('/chats');
@@ -207,14 +211,26 @@ export default function Layout() {
                     <span className="relative shrink-0">
                       <Icon className="h-[18px] w-[18px]" />
                       {/* On the icon rail the count has no room, so a dot stands in for it. */}
-                      {rail && to === '/chats' && unread > 0 && (
-                        <span
-                          className="absolute -top-1 -right-1 hidden h-2 w-2 rounded-full bg-primary ring-2 ring-sidebar lg:block"
-                          aria-hidden="true"
-                        />
-                      )}
+                      {rail &&
+                        ((to === '/chats' && unread > 0) ||
+                          (to === '/updates' && updateAvailable)) && (
+                          <span
+                            className="absolute -top-1 -right-1 hidden h-2 w-2 rounded-full bg-primary ring-2 ring-sidebar lg:block"
+                            aria-hidden="true"
+                          />
+                        )}
                     </span>
                     <span className={cn('flex-1 truncate', rail && 'lg:sr-only')}>{t(label)}</span>
+                    {to === '/updates' && updateAvailable && (
+                      <span
+                        className={cn(
+                          'inline-flex h-5 items-center rounded-full bg-primary px-2 text-[11px] font-semibold text-primary-fg',
+                          rail && 'lg:sr-only',
+                        )}
+                      >
+                        {t('updates.new')}
+                      </span>
+                    )}
                     {to === '/chats' && unread > 0 && (
                       <span
                         className={cn(
